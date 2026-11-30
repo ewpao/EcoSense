@@ -1,0 +1,68 @@
+package com.ecosense.app.core.data.repository
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.ecosense.app.core.data.local.EcoSenseDatabase
+import com.ecosense.app.core.data.local.dao.ExperimentDao
+import com.ecosense.app.core.data.local.entity.ExperimentEntity
+import com.ecosense.app.core.data.local.entity.ExperimentParameterEntity
+import com.ecosense.app.core.data.seed.InitialSeedData
+import com.ecosense.app.core.model.Experiment
+import com.ecosense.app.core.model.PollutionType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class ExperimentRepository(
+    private val database: EcoSenseDatabase,
+    private val experimentDao: ExperimentDao,
+    private val appContext: Context
+) {
+
+    suspend fun ensureSeeded() {
+        InitialSeedData.seedAll(database, appContext)
+    }
+
+    fun observeExperiments(type: PollutionType? = null): Flow<List<Experiment>> =
+        experimentDao.observeWithParams(type).map { list -> list.map { it.toDomain() } }
+
+    suspend fun getPagedExperiments(
+        type: PollutionType? = null,
+        fromMs: Long? = null,
+        toMs: Long? = null,
+        limit: Int,
+        offset: Int
+    ): List<Experiment> {
+        ensureSeeded()
+        return experimentDao.getPagedWithParams(
+            type = type,
+            fromMs = fromMs,
+            toMs = toMs,
+            limit = limit,
+            offset = offset
+        ).map { it.toDomain() }
+    }
+
+    suspend fun getExperimentById(id: String): Experiment? {
+        ensureSeeded()
+        return experimentDao.getWithParamsById(id)?.toDomain()
+    }
+
+    suspend fun saveExperiment(experiment: Experiment) {
+        ensureSeeded()
+        database.withTransaction {
+            experimentDao.upsertExperiment(ExperimentEntity.fromDomain(experiment))
+            experimentDao.deleteParametersByExperimentId(experiment.id)
+            if (experiment.parameters.isNotEmpty()) {
+                val paramEntities = experiment.parameters.map {
+                    ExperimentParameterEntity.fromDomain(it.copy(id = 0L, experimentId = experiment.id))
+                }
+                experimentDao.insertParameters(paramEntities)
+            }
+        }
+    }
+
+    suspend fun deleteExperiment(id: String) {
+        ensureSeeded()
+        experimentDao.deleteById(id)
+    }
+}

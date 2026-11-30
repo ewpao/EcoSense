@@ -1,0 +1,60 @@
+package com.ecosense.app.core.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.ecosense.app.core.model.Experiment
+import com.ecosense.app.core.model.ExperimentParameter
+import com.ecosense.app.core.model.PollutionType
+
+@Entity(
+    tableName = "experiments",
+    indices = [
+        Index(value = ["pollutionType"]),
+        Index(value = ["createdAt"])
+    ]
+)
+data class ExperimentEntity(
+    @PrimaryKey val id: String,
+    val pollutionType: PollutionType,
+    val title: String,
+    val modelName: String,
+    val beforeValue: Double,
+    val afterValue: Double,
+    val deltaValue: Double,
+    val unit: String,
+    val summaryText: String,
+    val assumptionsNote: String,
+    val createdAt: Long
+) {
+    fun toDomain(parameters: List<ExperimentParameter> = emptyList()): Experiment = Experiment(
+        id = id,
+        pollutionType = pollutionType,
+        title = title,
+        modelName = modelName,
+        beforeValue = beforeValue,
+        afterValue = afterValue,
+        deltaValue = deltaValue,
+        unit = unit,
+        summaryText = summaryText,
+        assumptionsNote = assumptionsNote,
+        createdAt = createdAt,
+        parameters = parameters
+    )
+
+    companion object {
+        fun fromDomain(experiment: Experiment): ExperimentEntity = ExperimentEntity(
+            id = experiment.id,
+            pollutionType = experiment.pollutionType,
+            title = experiment.title,
+            modelName = experiment.modelName,
+            beforeValue = experiment.beforeValue,
+            afterValue = experiment.afterValue,
+            deltaValue = experiment.deltaValue,
+            unit = experiment.unit,
+            summaryText = experiment.summaryText,
+            assumptionsNote = experiment.assumptionsNote,
+            createdAt = experiment.createdAt
+        )
+    }
+}

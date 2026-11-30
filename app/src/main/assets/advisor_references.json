@@ -1,0 +1,112 @@
+[
+  {
+    "id": "noise-quality",
+    "factor": "NOISE",
+    "code": "GB 3096-2008",
+    "title": "声环境质量标准",
+    "publisher": "生态环境部",
+    "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/wlhj/shjzlbz/200809/W020111121351590491445.pdf",
+    "summary": "本标准用于声环境质量评价。表 1 中 0、1、2、3、4a、4b 类功能区的昼间/夜间限值依次为 50/40、55/45、60/50、65/55、70/55、70/60 dB(A)。铁路背景噪声与夜间突发噪声另有适用规定。解读一条记录前，先核对实际功能区、时段、评价量和测量条件。手机采集的估测值可用于课程观察。",
+    "keywords": ["GB 3096", "声环境限值", "声环境功能区", "环境噪声", "夜间限值", "昼间限值", "LAeq", "1类区", "4a类"]
+  },
+  {
+    "id": "noise-sampling",
+    "factor": "NOISE",
+    "code": "HJ 640-2012",
+    "title": "城市声环境常规监测",
+    "publisher": "生态环境部",
+    "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/jcffbz/201212/t20121207_243475.shtml",
+    "summary": "用于城市声环境常规监测，内容覆盖监测点位、频次、测量时长、质量控制和评价。设计课堂对照时，固定点位、测量高度、仪器和采样方式，记录工况、气象及突发事件。能量等效声级 LAeq 与分贝读数的算术平均代表不同指标。",
+    "keywords": ["HJ 640", "噪声采样", "测噪声", "声级计", "A计权", "校准", "LAeq", "等效声级", "手机测噪声", "采集环境噪声"]
+  },
+  {
+    "id": "noise-control",
+    "factor": "NOISE",
+    "code": "OSHA OTM III-5",
+    "title": "噪声工程控制与隔振",
+    "publisher": "美国职业安全健康管理局",
+    "url": "https://www.osha.gov/otm/section-3-health-hazards/chapter-5",
+    "summary": "工程控制可从声源和传播途径入手。风机、泵或空调外机有低频噪声时，先确认转速相关频率、安装与管线的振动传递，再判断空气声和结构传声的贡献。结构传声占主导时，可评估隔振支座与柔性连接。屏障、罩体和吸声处理的效果随频率、几何和漏声改变，适合做同工况对照测量。",
+    "keywords": ["空调外机", "低频噪声", "低频隔振", "减振器", "隔声屏障", "结构传声", "降噪", "隔振", "风机", "声源控制"]
+  },
+  {
+    "id": "light-obtrusive",
+    "factor": "LIGHT",
+    "code": "GB/T 35626-2017",
+    "title": "室外照明干扰光限制规范",
+    "publisher": "国家标准全文公开系统",
+    "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=276CE8E91E6B9964B8C4BBBF30CBF734",
+    "summary": "面向室外照明的干扰光控制。结合照明环境分区、熄灯时段和控制对象选择对应指标。评估居住窗面受光时，应区分窗面垂直照度与地面水平照度。排查可先记录灯具角度、遮光与调光状态，再对照治理前后的同一窗面。",
+    "keywords": ["GB/T 35626", "干扰光", "光污染", "窗面", "垂直照度", "熄灯", "溢出光", "灯具遮光"]
+  },
+  {
+    "id": "light-measurement",
+    "factor": "LIGHT",
+    "code": "GB/T 5700-2023",
+    "title": "照明测量方法",
+    "publisher": "国家标准全文公开系统",
+    "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=8197417C8B7248B585E814BAC6B10B39",
+    "summary": "阅读照明测量方法时，应区分照度和亮度等不同物理量，核对探头位置、测量面方向、测点布置及光源工况。照度以 lx 表示。课堂比较建议用同一台照度计，保持探头姿态一致，记录遮挡与背景光变化。",
+    "keywords": ["GB/T 5700", "照度计", "照明测量", "照度", "亮度", "lx", "水平照度"]
+  },
+  {
+    "id": "vibration-quality",
+    "factor": "VIBRATION",
+    "code": "GB 10070-88",
+    "title": "城市区域环境振动标准",
+    "publisher": "生态环境部",
+    "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/wlhj/shjzlbz/198907/t19890701_69200.shtml",
+    "summary": "用于城市各类区域的环境振动评价，指标为铅垂向 Z 振级，需结合区域与昼夜时段。振动加速度 m/s² 与 Z 振级 dB 属于不同表述。手机加速度计适合观察相对变化和主频，评价需满足方向、频率计权与仪器条件。",
+    "keywords": ["GB 10070", "环境振动", "Z振级", "VLZ", "铅垂", "振动限值", "加速度", "结构振动"]
+  },
+  {
+    "id": "vibration-measurement",
+    "factor": "VIBRATION",
+    "code": "GB/T 10071-1988",
+    "title": "城市区域环境振动测量方法",
+    "publisher": "国家标准全文公开系统",
+    "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=9323C96ED5D4108766C34AE1A0F48163",
+    "summary": "城市环境振动测量应记录测点、铅垂方向、设备工况和仪器设置。设备隔振实验可在相同转速、负荷及测点进行启停或治理前后比较，同时关注共振区附近的放大。",
+    "keywords": ["GB/T 10071", "振动采样", "振动仪", "隔振", "地面振动", "共振", "振动怎么测"]
+  },
+  {
+    "id": "thermal-wbgt",
+    "factor": "THERMAL",
+    "code": "GBZ/T 189.7-2007",
+    "title": "工作场所高温测量",
+    "publisher": "国家卫生健康委员会",
+    "url": "https://www.nhc.gov.cn/wjw/pyl/200908/42216.shtml",
+    "summary": "用于工作场所高温的测量。湿球黑球温度指数 WBGT 综合反映环境参数，测量时应遵循现场测点和稳定读数要求，记录日晒、热源、作业条件及测量时段。手机或室内温度计的空气温度可以作为热环境观察项。",
+    "keywords": ["GBZ/T 189.7", "高温", "WBGT", "湿球", "黑球", "热应激", "热环境", "温度"]
+  },
+  {
+    "id": "thermal-comfort",
+    "factor": "THERMAL",
+    "code": "ISO 7730:2025",
+    "title": "热舒适与 PMV、PPD",
+    "publisher": "国际标准化组织",
+    "url": "https://www.iso.org/standard/85803.html",
+    "summary": "用于温和热环境中的舒适性分析，采用 PMV、PPD 和局部热不舒适评价。课堂调查可同时记录空气温度、平均辐射温度、风速、湿度、衣着和活动强度。展示空气温度曲线时应标注测点与暴露条件。",
+    "keywords": ["ISO 7730", "热舒适", "PMV", "PPD", "热环境", "辐射温度", "室温", "湿度"]
+  },
+  {
+    "id": "emf-limits",
+    "factor": "ELECTROMAGNETIC",
+    "code": "GB 8702-2014",
+    "title": "电磁环境控制限值",
+    "publisher": "生态环境部",
+    "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/hxxhj/dcfsbz/201410/t20141022_290449.htm",
+    "summary": "适用于 1 Hz 至 300 GHz 的公众电磁环境控制。频率及物理量决定应查的限值和单位。记录电场强度 E、磁场强度 H、磁感应强度 B 或等效平面波功率密度时要保留频率、工况和测量位置。排查屏蔽和距离时应依据实际源与仪器读数。",
+    "keywords": ["GB 8702", "工频", "射频", "电磁辐射", "电磁屏蔽", "安全距离", "50Hz", "场强", "V/m", "μT"]
+  },
+  {
+    "id": "emf-monitoring",
+    "factor": "ELECTROMAGNETIC",
+    "code": "HJ 681-2013",
+    "title": "交流输变电工程电磁环境监测方法",
+    "publisher": "生态环境部",
+    "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/hxxhj/xgjcffbz/201311/t20131127_264010.htm",
+    "summary": "适用于相应交流输变电工程的工频电场、工频磁场监测。关注校准状态、仪器量程、测点高度、断面布置和工程运行工况。交流工频场的测量方法与射频远场评估分别适用。",
+    "keywords": ["HJ 681", "输变电", "配电室", "工频测量", "磁感应强度", "电磁监测", "断面", "工频磁场"]
+  }
+]

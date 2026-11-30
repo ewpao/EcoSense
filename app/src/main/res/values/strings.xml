@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EcoSense 环境物理感知</string>
+    <string name="app_display_title">EcoSense · 清境</string>
+    <string name="app_subtitle">物理性污染控制工作台</string>
+
+    <string name="tab_monitor">监测</string>
+    <string name="tab_control">控制</string>
+    <string name="tab_advisor">问询</string>
+
+    <string name="status_compliant">达标</string>
+    <string name="status_warning">临界</string>
+    <string name="status_exceeded">超限</string>
+    <string name="status_unable_to_evaluate">暂无法评价</string>
+
+    <string name="source_sensor">实测</string>
+    <string name="source_manual">手动</string>
+    <string name="source_simulation">模拟</string>
+
+    <string name="mic_permission_rationale">用于实时采集环境声压级并计算 Leq；默认不保存原始录音，完全离线运行。</string>
+    <string name="uncalibrated_noise_disclaimer">未校准传感器参考估测，仅用于教学实验与参考</string>
+</resources>
