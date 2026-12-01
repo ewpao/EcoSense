@@ -12,5 +12,6 @@ data class Experiment(
     val summaryText: String,
     val assumptionsNote: String,
     val createdAt: Long,
-    val parameters: List<ExperimentParameter> = emptyList()
+    val parameters: List<ExperimentParameter> = emptyList(),
+    val pointId: String? = null
 )

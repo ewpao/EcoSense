@@ -19,6 +19,7 @@ import com.ecosense.app.core.data.repository.MonitoringRepository
 import com.ecosense.app.core.model.DataSource
 import com.ecosense.app.core.model.DayPeriod
 import com.ecosense.app.core.model.EvaluationStatus
+import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.Measurement
 import com.ecosense.app.core.model.MonitoringPoint
 import com.ecosense.app.core.model.MonitoringRecord
@@ -281,13 +282,7 @@ class MonitorViewModel(
 
     fun selectRecord(record: MonitoringSession) {
         selectFactor(record.pollutionType)
-        val location = record.pointId?.takeIf { id -> _uiState.value.points.any { it.id == id } }
-        if (location != null) {
-            selectPoint(location)
-        } else if (_uiState.value.activePoint != null) {
-            finishActiveMonitoring()
-            manageLocations("切换地点失败，请重试") { settingsDataStore.setActiveSiteId("") }
-        }
+        selectPoint(record.pointId?.takeIf { id -> _uiState.value.points.any { it.id == id } })
         _uiState.update { it.copy(activeTab = EcoSenseTab.ANALYSIS, analysisRecordId = record.id) }
     }
 
@@ -496,14 +491,27 @@ class MonitorViewModel(
             val summary = record.summary ?: record.rows.firstOrNull()
             val evaluation = summary?.let { monitoringRepository.evaluateMeasurement(it, point) }
             val data = AnalysisPdfData(record, point?.name, evaluation, note, references, clockMs())
-            val temp = File.createTempFile("ecosense-report-", ".pdf", context.cacheDir)
-            try {
-                temp.outputStream().buffered().use { AnalysisPdf.write(context, it, data) }
-                output().use { destination -> temp.inputStream().use { it.copyTo(destination) } }
-            } finally {
-                temp.delete()
-            }
+            writeAnalysisPdf(context, output) { AnalysisPdf.write(context, it, data) }
             "已导出 PDF 分析报告"
+        }
+    }
+
+    internal fun beginExperimentPdfExport(
+        context: Context, experiment: Experiment, location: String?, output: () -> OutputStream
+    ) {
+        runRecordTransfer("导出实验 PDF 失败") {
+            writeAnalysisPdf(context, output) { AnalysisPdf.writeExperiment(context, it, experiment, clockMs(), location) }
+            "已导出 PDF 实验报告"
+        }
+    }
+
+    private fun writeAnalysisPdf(context: Context, output: () -> OutputStream, write: (OutputStream) -> Unit) {
+        val temp = File.createTempFile("ecosense-report-", ".pdf", context.cacheDir)
+        try {
+            temp.outputStream().buffered().use(write)
+            output().use { destination -> temp.inputStream().use { it.copyTo(destination) } }
+        } finally {
+            temp.delete()
         }
     }
 
@@ -529,13 +537,14 @@ class MonitorViewModel(
         }
     }
 
-    fun selectPoint(pointId: String) {
-        val point = _uiState.value.points.firstOrNull { it.id == pointId } ?: return
+    fun selectPoint(pointId: String?) {
+        val point = _uiState.value.points.firstOrNull { it.id == pointId }
+        if (pointId != null && point == null) return
         if (_uiState.value.activePoint?.id == pointId) return
         manageLocations("切换地点失败，请重试") {
             finishActiveMonitoring()
-            settingsDataStore.setActiveSiteId(pointId)
-            showToast("已切换至 ${point.name}")
+            settingsDataStore.setActiveSiteId(pointId.orEmpty())
+            if (point != null) showToast("已切换至 ${point.name}")
         }
     }
 
@@ -596,7 +605,7 @@ class MonitorViewModel(
         if (liveStateFlow.value.isActive) stopMonitoring(saveSession = true)
     }
 
-    private fun manageLocations(errorMessage: String, task: suspend () -> Unit) {
+    internal fun manageLocations(errorMessage: String, task: suspend () -> Unit) {
         if (_uiState.value.isManagingLocations) return
         _uiState.update { it.copy(isManagingLocations = true) }
         viewModelScope.launch {

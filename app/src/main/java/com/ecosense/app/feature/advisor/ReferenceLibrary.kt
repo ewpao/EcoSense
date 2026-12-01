@@ -49,11 +49,25 @@ internal class ReferenceLibrary(val articles: List<ReferenceArticle> = emptyList
             "应用时请核对测点的正式功能区和昼夜时段。"
     }
 
+    fun experimentProtocolAnswer(question: String): Pair<ReferenceArticle, String>? {
+        val query = searchKey(question)
+        val protocols = articles.filter { it.id.startsWith("lab-") }
+        val article = protocols.singleOrNull { searchKey(it.code) in query } ?: run {
+            if (listOf("实验方案", "实验步骤", "对照实验", "实验流程").none(query::contains)) return null
+            protocols.singleOrNull { protocol ->
+                searchKey(protocol.factor.labelZh) in query ||
+                    terms.getValue(protocol.id).any { it.length >= 2 && it in query }
+            }
+        } ?: return null
+        return article to "${article.title}\n\n${article.summary}"
+    }
+
     companion object {
         fun fromAssets(context: Context): ReferenceLibrary {
             fun read(file: String): List<ReferenceArticle> = context.assets.open(file)
                 .bufferedReader(Charsets.UTF_8).use { aiJson.decodeFromString(it.readText()) }
-            return ReferenceLibrary(read("advisor_references.json") + read("advisor_calculations.json"))
+            return ReferenceLibrary(read("advisor_references.json") + read("advisor_calculations.json") +
+                read("advisor_experiments.json"))
         }
     }
 }

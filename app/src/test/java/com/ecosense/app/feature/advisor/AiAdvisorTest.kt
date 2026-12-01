@@ -258,9 +258,46 @@ class AiAdvisorTest {
         }
     }
 
+    @Test
+    fun localExperimentsStaySeparateFromMonitoringHistoryAndRemotePayload() = runTest {
+        val summary = AiExperimentSummary("E1", PollutionType.NOISE, 65.0, 55.0, 10.0, "dB", "接收距离 10 m")
+        withAdvisor(onDevice = true, experimentSource = AiExperimentSource {
+            assertThat(it).containsExactly("experiment-local")
+            listOf(AiExperimentAttachment(summary, "本机实验名称"))
+        }) { vm, gateway ->
+            vm.selectRecords(listOf("record-local"))
+            vm.editDraft("为什么无法评价？")
+            vm.prepareSend()
+            advanceUntilIdle()
+            vm.confirmSend()
+            advanceUntilIdle()
+            val recordConversation = vm.state.value.activeConversation
+            vm.selectExperiments(listOf("experiment-local"))
+            assertThat(vm.state.value.activeConversation).isNotEqualTo(recordConversation)
+            vm.editDraft("解释 E1")
+            vm.prepareSend()
+            advanceUntilIdle()
+            val preview = requireNotNull(vm.state.value.preview)
+            assertThat(preview.attachment).isEmpty()
+            assertThat(preview.experimentAttachment.single().localTitle).isEqualTo("本机实验名称")
+            assertThat(gateway.requests).hasSize(1)
+            vm.confirmSend()
+            advanceUntilIdle()
+            val request = gateway.requests.last()
+            assertThat(request.experiments).containsExactly(summary)
+            assertThat(request.records).isEmpty()
+            assertThat(request.history).isEmpty()
+            assertThat(aiJson.encodeToString(request)).doesNotContain("experiments")
+            vm.openConversation(recordConversation)
+            assertThat(vm.state.value.selectedIds).containsExactly("record-local")
+            assertThat(vm.state.value.selectedExperimentIds).isEmpty()
+        }
+    }
+
     private suspend fun TestScope.withAdvisor(
         onDevice: Boolean = false,
         recordSource: AiRecordSource? = null,
+        experimentSource: AiExperimentSource = AiExperimentSource { emptyList() },
         test: suspend TestScope.(AiAdvisorViewModel, RecordingAiGateway) -> Unit
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -273,7 +310,7 @@ class AiAdvisorTest {
                 val summary = sampleSummary("R${index + 1}").copy(unit = if (id == "different-unit") "dB" else "dB(A)")
                 AiAttachment(summary, "内部记录 $id", "本机地点")
             }
-        }, dispatcher)
+        }, dispatcher, experimentSource = experimentSource)
         try {
             advanceUntilIdle()
             test(vm, gateway)

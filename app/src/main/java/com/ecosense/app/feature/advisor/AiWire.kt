@@ -1,6 +1,7 @@
 package com.ecosense.app.feature.advisor
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
 internal const val MAX_AI_QUESTION_LENGTH = 2_000
@@ -46,7 +47,8 @@ internal data class AiChatRequest(
     val requestId: String,
     val question: String,
     val history: List<AiHistoryMessage>,
-    val records: List<AiRecordSummary>
+    val records: List<AiRecordSummary>,
+    @Transient val experiments: List<AiExperimentSummary> = emptyList()
 )
 
 @Serializable
@@ -88,6 +90,9 @@ internal fun aiErrorMessage(code: String): String = when (code) {
     "records_missing" -> "所选记录已不可用，请重新选择。"
     "records_incompatible" -> "比较多条记录需要相同的因子、指标和单位。"
     "record_read" -> "读取所选记录失败，请重试。"
+    "experiments_missing" -> "所选实验已不可用，请重新选择。"
+    "experiment_read" -> "读取所选实验失败，请重试。"
+    "experiment_local_only" -> "实验解读仅支持端侧模型。"
     "local_unsupported" -> "这台设备无法加载端侧推理组件。"
     "local_model_invalid" -> "无法读取内置模型，请检查安装包。"
     "local_storage" -> "无法准备内置模型，请确认手机有约 200 MB 可用空间后重试。"

@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ecosense.app.core.model.EvaluationStatus
 import com.ecosense.app.core.model.MonitoringPoint
-import com.ecosense.app.core.model.MonitoringSession
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.frostedBackdrop
@@ -38,14 +37,16 @@ private const val MODAL_DISMISS_POINTER_GUARD_NANOS = 250_000_000L
 private enum class HeaderMenu { FACTORS, MONITOR_ACTIONS, ADVISOR_ACTIONS }
 
 @Composable
-fun EcoSenseShell(
+internal fun EcoSenseShell(
     activeTab: EcoSenseTab,
     isDarkTheme: Boolean,
     points: List<MonitoringPoint>,
     activePoint: MonitoringPoint?,
     activeFactor: PollutionType,
     heroStatus: EvaluationStatus,
-    records: List<MonitoringSession>,
+    locationItems: List<ManagedLocationItem>,
+    manageExperiments: Boolean,
+    onChangeLocationMode: (Boolean) -> Unit,
     selectedRecordId: String?,
     toastMessage: String?,
     onSelectTab: (EcoSenseTab) -> Unit,
@@ -56,7 +57,7 @@ fun EcoSenseShell(
     onDeleteLocation: (String) -> Unit,
     onSetLocationZone: (String, String) -> Unit,
     onAddRecord: (String) -> Unit,
-    onSelectRecord: (MonitoringSession) -> Unit,
+    onSelectRecord: (String) -> Unit,
     onRenameRecord: (String, String, () -> Unit) -> Unit,
     onDeleteRecord: (String) -> Unit,
     onOpenBatchDelete: () -> Unit,
@@ -203,7 +204,9 @@ fun EcoSenseShell(
             onDeleteLocation = onDeleteLocation,
             onSetLocationZone = onSetLocationZone,
             onToggleTheme = onToggleTheme,
-            records = records,
+            locationItems = locationItems,
+            manageExperiments = manageExperiments,
+            onChangeLocationMode = onChangeLocationMode,
             selectedRecordId = selectedRecordId,
             onAddRecord = { id ->
                 drawerOpen = false

@@ -19,6 +19,7 @@ import com.ecosense.app.feature.advisor.AiAdvisorViewModel
 import com.ecosense.app.feature.advisor.AdvisorStorage
 import com.ecosense.app.feature.advisor.LocalAiGateway
 import com.ecosense.app.feature.advisor.MonitoringAiRecordSource
+import com.ecosense.app.feature.advisor.RepositoryAiExperimentSource
 import com.ecosense.app.feature.advisor.PocketEngine
 import com.ecosense.app.feature.advisor.ReferenceLibrary
 import com.ecosense.app.feature.monitor.MonitorViewModel
@@ -109,7 +110,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
                 return AiAdvisorViewModel(
                     LocalAiGateway(pocketEngine, referenceLibrary), null,
                     MonitoringAiRecordSource(monitoringRepository),
-                    storage = AdvisorStorage(appContext), referenceLibrary = referenceLibrary
+                    storage = AdvisorStorage(appContext), referenceLibrary = referenceLibrary,
+                    experimentSource = RepositoryAiExperimentSource(experimentRepository)
                 ) as T
             }
         }

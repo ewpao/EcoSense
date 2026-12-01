@@ -67,7 +67,7 @@ class PhaseB1PersistenceAndDataStoreE2eTest {
     private fun openFileDb(context: Context, name: String): EcoSenseDatabase {
         val dbFile = File(tempFolder.root, name)
         return Room.databaseBuilder(context, EcoSenseDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(EcoSenseDatabase.MIGRATION_1_2)
+            .addMigrations(EcoSenseDatabase.MIGRATION_1_2, EcoSenseDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
     }
@@ -551,13 +551,13 @@ class PhaseB1PersistenceAndDataStoreE2eTest {
         val root = resolveProjectRoot()
         val schemaFile = File(
             root,
-            "app/schemas/com.ecosense.app.core.data.local.EcoSenseDatabase/2.json"
+            "app/schemas/com.ecosense.app.core.data.local.EcoSenseDatabase/3.json"
         )
         assertTrue("Expected exported Room schema at ${schemaFile.absolutePath}", schemaFile.exists())
 
         val schemaJson = Json.parseToJsonElement(schemaFile.readText(Charsets.UTF_8)).jsonObject
         val databaseObj = schemaJson["database"]!!.jsonObject
-        assertEquals(2, databaseObj["version"]!!.jsonPrimitive.int)
+        assertEquals(3, databaseObj["version"]!!.jsonPrimitive.int)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = openFileDb(context, "b1_current_schema.db")
         try {
@@ -603,6 +603,9 @@ class PhaseB1PersistenceAndDataStoreE2eTest {
                 v1.execSQL("""INSERT INTO measurements
                     (id,sessionId,type,metricSubType,value,unit,timestamp,source,calibrated,dayPeriod,isSuddenPeak)
                     VALUES ('legacy-reading','legacy-session','NOISE','LAeq',48,'dB(A)',2000,'MANUAL',0,'DAYTIME',0)""")
+                v1.execSQL("""INSERT INTO experiments
+                    (id,pollutionType,title,modelName,beforeValue,afterValue,deltaValue,unit,summaryText,assumptionsNote,createdAt)
+                    VALUES ('legacy-experiment','NOISE','旧实验','自由声场点声源 v1',65,55,-10,'dB','','',2000)""")
                 v1.version = 1
             }
             val db = openFileDb(context, name)
@@ -614,6 +617,9 @@ class PhaseB1PersistenceAndDataStoreE2eTest {
                 assertEquals(48.0, measurement.value, 0.0)
                 assertTrue(measurement.isSessionSummary)
                 assertEquals(null, measurement.sampleDurationSec)
+                val experiment = requireNotNull(db.experimentDao().getWithParamsById("legacy-experiment")).experiment
+                assertEquals(null, experiment.pointId)
+                assertEquals(55.0, experiment.afterValue, 0.0)
             } finally {
                 db.close()
             }

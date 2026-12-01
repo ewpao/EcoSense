@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.ecosense.app.core.data.repository.EvaluationResult
 import com.ecosense.app.core.model.DataSource
 import com.ecosense.app.core.model.EvaluationStatus
+import com.ecosense.app.core.model.Experiment
+import com.ecosense.app.core.model.ExperimentParameter
 import com.ecosense.app.core.model.Measurement
 import com.ecosense.app.core.model.MonitoringRecord
 import com.ecosense.app.core.model.MonitoringSession
@@ -53,6 +55,34 @@ class AnalysisPdfTest {
             assertThat(text).contains("第 2 页")
         }
         saveSample("report-multipage.pdf", bytes)
+    }
+
+    @Test
+    fun experimentPdfShowsSavedParametersComparisonAndModelScope() {
+        val experiment = Experiment(
+            "experiment", PollutionType.NOISE, "噪声治理实验", "自由声场点声源 v1",
+            65.0, 55.0, -10.0, "dB", "屏障插入损失对照", "教学用理想自由声场。", stamp,
+            listOf(
+                ExperimentParameter(experimentId = "experiment", paramKey = "L0", paramLabel = "参考声级", paramValue = 85.0, unit = "dB"),
+                ExperimentParameter(experimentId = "experiment", paramKey = "r0", paramLabel = "参考距离", paramValue = 1.0, unit = "m"),
+                ExperimentParameter(experimentId = "experiment", paramKey = "r", paramLabel = "接收距离", paramValue = 10.0, unit = "m"),
+                ExperimentParameter(experimentId = "experiment", paramKey = "barrier", paramLabel = "屏障开启", paramValue = 1.0, unit = ""),
+                ExperimentParameter(experimentId = "experiment", paramKey = "IL", paramLabel = "屏障插入损失", paramValue = 10.0, unit = "dB")
+            )
+        )
+        val bytes = ByteArrayOutputStream().use { output ->
+            AnalysisPdf.writeExperiment(context, output, experiment, stamp + 60_000)
+            output.toByteArray()
+        }
+        PDDocument.load(bytes).use { pdf ->
+            assertThat(pdf.numberOfPages).isEqualTo(1)
+            val text = PDFTextStripper().getText(pdf)
+            listOf("物理性污染实验报告", "教学模拟", "65", "55", "模型预测声级降低 10.0 dB",
+                "接收距离", "治理前（实线）", "治理后（虚线）", "50 m", "现场达标评价需依据实测数据"
+            ).forEach { assertThat(text).contains(it) }
+            assertThat(text).doesNotContain("记录概况")
+        }
+        saveSample("experiment-preview.pdf", bytes)
     }
 
     private fun createPdf(note: String): ByteArray {

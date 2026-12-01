@@ -12,7 +12,8 @@ internal data class AdvisorConversation(
     val updatedAt: Long = 0L,
     val draft: String = "",
     val recordIds: List<String> = emptyList(),
-    val turns: List<AiTurn> = emptyList()
+    val turns: List<AiTurn> = emptyList(),
+    val experimentIds: List<String> = emptyList()
 ) {
     val title: String get() = name.ifBlank {
         turns.firstOrNull()?.question?.lineSequence()?.firstOrNull()?.trim()?.take(32)

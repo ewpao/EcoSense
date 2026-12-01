@@ -77,4 +77,10 @@ interface ExperimentDao {
 
     @Query("DELETE FROM experiments WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("UPDATE experiments SET title = :title WHERE id = :id")
+    suspend fun rename(id: String, title: String): Int
+
+    @Query("DELETE FROM experiments WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>): Int
 }

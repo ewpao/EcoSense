@@ -50,7 +50,8 @@ class ExperimentRepository(
     suspend fun saveExperiment(experiment: Experiment) {
         ensureSeeded()
         database.withTransaction {
-            experimentDao.upsertExperiment(ExperimentEntity.fromDomain(experiment))
+            val pointId = experiment.pointId?.takeIf { database.monitoringPointDao().getById(it) != null }
+            experimentDao.upsertExperiment(ExperimentEntity.fromDomain(experiment.copy(pointId = pointId)))
             experimentDao.deleteParametersByExperimentId(experiment.id)
             if (experiment.parameters.isNotEmpty()) {
                 val paramEntities = experiment.parameters.map {
@@ -64,5 +65,11 @@ class ExperimentRepository(
     suspend fun deleteExperiment(id: String) {
         ensureSeeded()
         experimentDao.deleteById(id)
+    }
+
+    suspend fun renameExperiment(id: String, title: String): Boolean = experimentDao.rename(id, title) > 0
+
+    suspend fun deleteExperiments(ids: Set<String>): Int = database.withTransaction {
+        ids.chunked(500).sumOf { experimentDao.deleteByIds(it) }
     }
 }

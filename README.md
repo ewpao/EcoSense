@@ -6,13 +6,13 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 下载和安装
 
-打开 [v0.4.0-alpha.1 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.4.0-alpha.1)，在 **Assets** 中下载 `EcoSense-v0.4.0-alpha.1.apk`，再在手机上打开安装。发布说明见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
+打开 [v0.4.0-alpha.2 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.4.0-alpha.2)，在 **Assets** 中下载 `EcoSense-v0.4.0-alpha.2.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
 
 | 安装项目 | 要求 |
 | --- | --- |
 | Android 版本 | 64 位 Android 8.0（API 26）或更高，支持 `arm64-v8a` 和 `x86_64` |
 | 应用包名 | `com.ecosense.app` |
-| 安装包 | 调试签名内测 APK，版本号 `0.4.0-alpha.1`，构建号 `14` |
+| 安装包 | 调试签名内测 APK，版本号 `0.4.0-alpha.2`，构建号 `15` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
 安装包内含约 192 MB 的模型文件，首次加载还需要约 192 MB 的可用存储空间。
@@ -42,9 +42,11 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 噪声治理实验
 
-从「分析」页顶部选「噪声」，打开「治理实验」。调节 1 m 参考声级和接收距离，开启屏障后可调插入损失。治理前后结果、距离曲线和声场示意同时更新。保存后的实验可从「历史实验」重开。
+从「监测」页顶部选「噪声」，在原理演示下方展开「噪声治理实验」。调节 1 m 参考声级和接收距离，开启屏障后可调插入损失。治理前后结果、距离曲线和声场示意同时更新。保存后可直接点「查看实验分析」，或在「分析 → 实验结果」选择任一次已保存实验，查看模型评价、曲线和参数。
 
 例如 85 dB 在 1 m，接收距离 10 m 时为 65 dB。启用 10 dB 插入损失后为 55 dB。模型假设为理想自由声场点声源与指定的屏障插入损失。
+
+实验保存到当前地点。侧栏在「监测记录」与「实验结果」之间切换，使用同样的新增、打开、改名、删除和批量删除入口。旧版实验和已删除地点的实验可在「未归属地点」查看。
 
 ## Excel 导入
 
@@ -79,15 +81,17 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 打开底栏「问询」，从胶囊输入框提问，或点下方的快捷题。问询支持中文流式回复、停止和重试。右上角「对话管理」可新建、打开、重命名和删除对话，历史保存在手机上。在「系统设置 → 端侧 AI」可以测试内置模型是否可加载。
 
-点输入框左侧加号可关联 1–3 条记录。确认窗展示问题，以及用 `R1` 等代号表示的本机统计与评价。多条记录比较要求相同的因子、指标和单位。同一记录范围内最多带入最近四轮对话。
+点输入框左侧加号，在「监测记录」或「实验结果」里选择 1–3 项。确认窗用 `R1` 表示记录、用 `E1` 表示实验，展示本轮摘要。切换关联范围会开启新的对话上下文，同一范围最多带入最近四轮。多条监测记录比较要求相同的因子、指标和单位。
 
-右上角「资料库」可按污染因子阅读 11 份标准与技术资料的离线摘要，以及 8 份本机计算模板。常见计算题可直接在问询中写上数值及单位。匹配的题型由本机列公式、代入和给出结果，缺少条件时会提示需要补齐的信息。 [标准资料](app/src/main/assets/advisor_references.json) · [计算模板](app/src/main/assets/advisor_calculations.json)
+右上角「资料库」可按污染因子阅读 11 份标准与技术资料摘要、8 份计算模板和 5 份教学实验方案。实验方案包含器材、布点、操作、数据处理和适用条件，可离线阅读或在问询中调出。常见计算题可直接写上数值及单位。 [标准资料](app/src/main/assets/advisor_references.json) · [计算模板](app/src/main/assets/advisor_calculations.json) · [教学实验方案](app/src/main/assets/advisor_experiments.json)
 
 内置权重为 `MNN-Pocket-0.3B-Instruct-Q4_1.gguf`，使用 llama.cpp b12800 的 Android CPU 推理组件。模型和运行库的许可证已随安装包附带。 [模型文件与许可证](https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-GGUF) · [llama.cpp b12800](https://github.com/ggml-org/llama.cpp/releases/tag/b12800)
 
 ## 分析报告与 PDF
 
 打开底栏「分析」并选中一条记录。点「用 AI 解读」，报告会直接显示在趋势图下方，完成后随记录保存在手机。右上角 PDF 图标打开 Android 文件保存界面。PDF 包含当前记录的地点、指标、统计值、趋势和本机评价。已生成的 AI 解读和参考资料也会随报告导出。
+
+在「实验结果」中选中一次实验后，右上角改为导出该实验的 PDF。报告列出地点、治理前后数值、模型、已保存参数、对比曲线和模拟评价。
 
 PDF 采用 A4 版式并嵌入中文字体，可跨页显示长报告。问询、报告和 Excel 映射均在手机上推理，评价结论由本机规则计算。 [PDFBox Android](https://github.com/TomRoush/PdfBox-Android) · [Noto Sans SC 字体许可](app/src/main/assets/fonts/NotoSansSC-OFL.txt)
 

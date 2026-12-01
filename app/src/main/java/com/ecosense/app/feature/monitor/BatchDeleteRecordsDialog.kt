@@ -18,18 +18,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ecosense.app.core.model.MonitoringPoint
-import com.ecosense.app.core.model.MonitoringSession
-import com.ecosense.app.core.model.displayTitle
-import com.ecosense.app.core.model.sourceLabel
 import com.ecosense.app.ui.shell.GlassDialog
 import com.ecosense.app.ui.shell.GlassDialogButton
+import com.ecosense.app.ui.shell.ManagedLocationItem
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 
 @Composable
 internal fun BatchDeleteRecordsDialog(
-    sessions: List<MonitoringSession>,
+    sessions: List<ManagedLocationItem>,
     points: List<MonitoringPoint>,
+    experiments: Boolean,
     isDeleting: Boolean,
     onDismiss: () -> Unit,
     onDelete: (Set<String>) -> Unit
@@ -41,14 +40,18 @@ internal fun BatchDeleteRecordsDialog(
     var confirming by remember { mutableStateOf(false) }
     val selectedIds = selection.intersect(allIds)
     val canDelete = selectedIds.isNotEmpty() && !isDeleting
+    val noun = if (experiments) "实验" else "记录"
+    val counter = if (experiments) "项" else "条"
+    val tag = if (experiments) "experiment" else "record"
 
     GlassDialog(
-        title = if (confirming) "确认批量删除" else "批量删除记录",
+        title = if (confirming) "确认批量删除" else "批量删除$noun",
         onDismiss = { if (!isDeleting) onDismiss() }
     ) {
         if (confirming) {
             Text(
-                "将永久删除选中的 ${selectedIds.size} 条记录及对应的采样数据。",
+                "将永久删除选中的 ${selectedIds.size} $counter$noun" +
+                    if (experiments) "及对应的参数和结果。" else "及对应的采样数据。",
                 style = EcoSenseTypography.bodyMedium,
                 color = colors.text
             )
@@ -64,14 +67,14 @@ internal fun BatchDeleteRecordsDialog(
             }
         } else {
             if (sessions.isEmpty()) {
-                Text("暂无可删除的记录。", style = EcoSenseTypography.bodyMedium, color = colors.muted)
+                Text("暂无可删除的$noun。", style = EcoSenseTypography.bodyMedium, color = colors.muted)
             } else {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("已选 ${selectedIds.size} 条", style = EcoSenseTypography.bodyMedium, color = colors.muted)
+                    Text("已选 ${selectedIds.size} $counter", style = EcoSenseTypography.bodyMedium, color = colors.muted)
                     TextButton(onClick = { selection = if (selectedIds == allIds) emptySet() else allIds }) {
                         Text(if (selectedIds == allIds) "取消全选" else "全选")
                     }
@@ -83,13 +86,13 @@ internal fun BatchDeleteRecordsDialog(
                     items(sessions, key = { it.id }) { session ->
                         val location = session.pointId?.let(locationNames::get) ?: "未归属地点"
                         RecordSelectionRow(
-                            title = session.displayTitle(),
-                            details = "$location · ${session.pollutionType.labelZh} · ${session.sourceLabel()}",
+                            title = session.title,
+                            details = "$location · ${session.details}",
                             checked = session.id in selectedIds,
                             onCheckedChange = { checked ->
                                 selection = if (checked) selection + session.id else selection - session.id
                             },
-                            modifier = Modifier.testTag("batch_delete_record_${session.id}")
+                            modifier = Modifier.testTag("batch_delete_${tag}_${session.id}")
                         )
                     }
                 }
@@ -97,7 +100,7 @@ internal fun BatchDeleteRecordsDialog(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 GlassDialogButton("取消", onDismiss)
                 GlassDialogButton(
-                    "删除 ${selectedIds.size} 条", { confirming = true },
+                    "删除 ${selectedIds.size} $counter", { confirming = true },
                     modifier = Modifier.testTag("batch_delete_review"),
                     enabled = canDelete,
                     primary = true

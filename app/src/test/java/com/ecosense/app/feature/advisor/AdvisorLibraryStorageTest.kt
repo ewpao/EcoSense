@@ -20,7 +20,7 @@ class AdvisorLibraryStorageTest {
     fun localLibraryLoadsFiveFactorsAndRanksExplicitStandard() {
         val library = ReferenceLibrary.fromAssets(context)
         assertThat(library.articles.map { it.factor }.toSet()).containsExactlyElementsIn(PollutionType.entries)
-        assertThat(library.articles.map { it.id }.distinct()).hasSize(19)
+        assertThat(library.articles.map { it.id }.distinct()).hasSize(24)
         assertThat(library.match("GB 3096 的 1 类区昼夜限值？").first().id).isEqualTo("noise-quality")
         assertThat(library.match("照明测量 GB/T 5700").first().id).isEqualTo("light-measurement")
         assertThat(library.match("你好")).isEmpty()
@@ -28,6 +28,21 @@ class AdvisorLibraryStorageTest {
         assertThat(source.id).isEqualTo("noise-quality")
         assertThat(answer).contains("昼间限值是 55 dB(A)")
         assertThat(answer).contains("夜间限值是 45 dB(A)")
+    }
+
+    @Test
+    fun experimentProtocolsCoverFiveFactorsAndAnswerOffline() = runBlocking {
+        val library = ReferenceLibrary.fromAssets(context)
+        val protocols = library.articles.filter { it.id.startsWith("lab-") }
+        assertThat(protocols.map { it.factor }).containsExactlyElementsIn(PollutionType.entries)
+        val gateway = LocalAiGateway(PocketEngine(context), library)
+        for (article in protocols) {
+            val events = gateway.chat("", AiChatRequest("test", "${article.code} 实验方案", emptyList(), emptyList())).toList()
+            assertThat(events.filterIsInstance<AiEvent.Sources>().single().ids).containsExactly(article.id)
+            val answer = events.filterIsInstance<AiEvent.Delta>().single().text
+            listOf("器材与布点", "步骤", "处理", "边界").forEach { assertThat(answer).contains(it) }
+            assertThat(library.experimentProtocolAnswer("${article.factor.labelZh}实验方案")?.first).isEqualTo(article)
+        }
     }
 
     @Test

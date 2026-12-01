@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ecosense.app.core.model.Measurement
+import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.MonitoringRecord
 import com.ecosense.app.core.model.MonitoringSession
 import com.ecosense.app.core.model.PollutionType
@@ -65,20 +67,26 @@ internal fun RecordAnalysisScreen(
     references: ReferenceLibrary = ReferenceLibrary(),
     onReference: (String) -> Unit = {},
     onStopReport: () -> Unit = {},
-    onOpenNoiseLab: (() -> Unit)? = null
+    experiments: List<Experiment> = emptyList(),
+    experimentAnalysisAvailable: Boolean = false,
+    showExperimentAnalysis: Boolean = false,
+    selectedExperimentId: String? = null,
+    onChangeAnalysisMode: (Boolean) -> Unit = {},
+    onSelectExperiment: (String) -> Unit = {}
 ) {
     val colors = EcoSenseTheme.colors
     val selected = sessions.firstOrNull { it.id == selectedId } ?: sessions.firstOrNull()
     var record by remember(selected?.id) { mutableStateOf<MonitoringRecord?>(null) }
     var loadFailed by remember(selected?.id) { mutableStateOf(false) }
-    val scroll = rememberScrollState()
-    LaunchedEffect(selected?.id, reportState?.running) {
-        if (reportState?.running == true) {
+    val scroll = key(showExperimentAnalysis) { rememberScrollState() }
+    LaunchedEffect(selected?.id, reportState?.running, showExperimentAnalysis) {
+        if (!showExperimentAnalysis && reportState?.running == true) {
             withFrameNanos { }
             scroll.animateScrollTo(scroll.maxValue)
         }
     }
-    LaunchedEffect(selected) {
+    LaunchedEffect(selected, showExperimentAnalysis) {
+        if (showExperimentAnalysis) return@LaunchedEffect
         loadFailed = false
         try {
             record = selected?.let { loadRecord(it.id) }
@@ -96,11 +104,25 @@ internal fun RecordAnalysisScreen(
     ) {
         Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("数据分析", style = EcoSenseTypography.pageTitle, color = colors.text)
-            Text("${pointLabel ?: "未归属地点"} · ${factor.labelZh} · ${sessions.size} 条记录",
+            val summary = if (showExperimentAnalysis) {
+                "${factor.labelZh} · ${experiments.size} 项实验"
+            } else {
+                "${pointLabel ?: "未归属地点"} · ${factor.labelZh} · ${sessions.size} 条记录"
+            }
+            Text(summary,
                 style = EcoSenseTypography.labelXs, color = colors.muted)
         }
-        if (factor == PollutionType.NOISE && onOpenNoiseLab != null) {
-            GlassDialogButton("治理实验", onOpenNoiseLab, modifier = Modifier.testTag("analysis_noise_lab"))
+        if (experimentAnalysisAvailable) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassDialogButton("监测记录", { onChangeAnalysisMode(false) }, primary = !showExperimentAnalysis,
+                    modifier = Modifier.testTag("analysis_mode_records"))
+                GlassDialogButton("实验结果", { onChangeAnalysisMode(true) }, primary = showExperimentAnalysis,
+                    modifier = Modifier.testTag("analysis_mode_experiments"))
+            }
+        }
+        if (showExperimentAnalysis) {
+            ExperimentAnalysis(experiments, selectedExperimentId, onSelectExperiment)
+            return@Column
         }
         if (selected == null) {
             Text(
@@ -136,6 +158,39 @@ internal fun RecordAnalysisScreen(
             }
             else -> CircularProgressIndicator(color = colors.text)
         }
+    }
+}
+
+@Composable
+private fun ExperimentAnalysis(experiments: List<Experiment>, selectedId: String?, onSelect: (String) -> Unit) {
+    val colors = EcoSenseTheme.colors
+    val selected = if (selectedId == null) experiments.firstOrNull() else experiments.firstOrNull { it.id == selectedId }
+    if (experiments.isNotEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (experiment in experiments) {
+                Text(
+                    experiment.title,
+                    Modifier.widthIn(max = 240.dp)
+                        .glassCard(selected = selected?.id == experiment.id, cornerRadius = EcoSenseRadii.Pill)
+                        .clickable(role = Role.Button) { onSelect(experiment.id) }
+                        .testTag("analysis_experiment_${experiment.id}").padding(horizontal = 13.dp, vertical = 9.dp),
+                    style = EcoSenseTypography.bodyMedium, color = colors.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+    if (selected != null) {
+        NoiseExperimentEvaluationCard(selected)
+    } else {
+        Text(
+            if (experiments.isEmpty()) "正在读取已保存的实验…" else "请选择一项已保存的实验。",
+            Modifier.fillMaxWidth().glassCard().padding(18.dp),
+            style = EcoSenseTypography.bodyMedium, color = colors.muted
+        )
     }
 }
 

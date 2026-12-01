@@ -20,10 +20,15 @@ internal data class AiTurn(
     val question: String,
     val reply: String,
     val attachment: List<AiAttachment>,
-    val sourceIds: List<String> = emptyList()
+    val sourceIds: List<String> = emptyList(),
+    val experimentAttachment: List<AiExperimentAttachment> = emptyList()
 )
 
-internal data class AiSendPreview(val request: AiChatRequest, val attachment: List<AiAttachment>)
+internal data class AiSendPreview(
+    val request: AiChatRequest,
+    val attachment: List<AiAttachment>,
+    val experimentAttachment: List<AiExperimentAttachment> = emptyList()
+)
 
 internal data class AiAdvisorState(
     val configured: Boolean,
@@ -44,9 +49,11 @@ internal data class AiAdvisorState(
     val onDevice: Boolean = false,
     val historyLoading: Boolean = false,
     val activeConversation: String = "",
-    val conversations: List<AdvisorConversation> = emptyList()
+    val conversations: List<AdvisorConversation> = emptyList(),
+    val selectedExperimentIds: List<String> = emptyList()
 ) {
     val busy: Boolean get() = preparing || active != null
+    val hasAttachments: Boolean get() = selectedIds.isNotEmpty() || selectedExperimentIds.isNotEmpty()
 }
 
 internal class AiAdvisorViewModel(
@@ -55,7 +62,8 @@ internal class AiAdvisorViewModel(
     private val recordSource: AiRecordSource,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val storage: AdvisorStorage? = null,
-    val referenceLibrary: ReferenceLibrary = ReferenceLibrary()
+    val referenceLibrary: ReferenceLibrary = ReferenceLibrary(),
+    private val experimentSource: AiExperimentSource = AiExperimentSource { emptyList() }
 ) : ViewModel() {
     private val initialConversation = AdvisorConversation(UUID.randomUUID().toString())
     private var archive = AdvisorArchive(initialConversation.id, listOf(initialConversation))
@@ -122,7 +130,7 @@ internal class AiAdvisorViewModel(
                 _state.update {
                     it.copy(
                         hasCredential = value != null, access = null, turns = emptyList(), selectedIds = emptyList(),
-                        draft = "", partial = null, message = null, retryable = false,
+                        selectedExperimentIds = emptyList(), draft = "", partial = null, message = null, retryable = false,
                         connectionMessage = if (value == null) "内测凭证已清除。" else "内测凭证已保存。"
                     )
                 }
@@ -161,18 +169,24 @@ internal class AiAdvisorViewModel(
         }
     }
 
-    fun selectRecords(ids: List<String>) {
-        val unique = ids.distinct().take(3)
+    fun selectRecords(ids: List<String>) = selectAttachments(ids.distinct().take(3), emptyList())
+
+    fun selectExperiments(ids: List<String>) {
+        if (gateway.onDevice) selectAttachments(emptyList(), ids.distinct().take(3))
+    }
+
+    private fun selectAttachments(recordIds: List<String>, experimentIds: List<String>) {
         val state = _state.value
-        if (state.historyLoading || unique.toSet() == state.selectedIds.toSet()) return
+        if (state.historyLoading || (recordIds.toSet() == state.selectedIds.toSet() &&
+                experimentIds.toSet() == state.selectedExperimentIds.toSet())) return
         if (state.turns.isNotEmpty() || state.active != null || state.partial != null) {
-            openNewConversation(unique, state.active?.question ?: state.draft)
+            openNewConversation(recordIds, experimentIds, state.active?.question ?: state.draft)
             return
         }
         cancelTurn()
         _state.update {
             it.copy(
-                selectedIds = unique, turns = emptyList(), partial = null,
+                selectedIds = recordIds, selectedExperimentIds = experimentIds, turns = emptyList(), partial = null,
                 message = null, retryable = false
             )
         }
@@ -180,14 +194,14 @@ internal class AiAdvisorViewModel(
     }
 
     fun newConversation() {
-        if (!_state.value.historyLoading) openNewConversation(emptyList(), "")
+        if (!_state.value.historyLoading) openNewConversation(emptyList(), emptyList(), "")
     }
 
-    private fun openNewConversation(ids: List<String>, draft: String) {
+    private fun openNewConversation(ids: List<String>, experimentIds: List<String>, draft: String) {
         cancelTurn()
         saveConversation()
         val item = AdvisorConversation(UUID.randomUUID().toString(), updatedAt = System.currentTimeMillis(),
-            draft = draft, recordIds = ids)
+            draft = draft, recordIds = ids, experimentIds = experimentIds)
         archive = AdvisorArchive(item.id, archive.conversations + item)
         showConversation(item)
         saveArchive()
@@ -225,6 +239,7 @@ internal class AiAdvisorViewModel(
     private fun showConversation(conversation: AdvisorConversation) {
         _state.update {
             it.copy(activeConversation = conversation.id, selectedIds = conversation.recordIds,
+                selectedExperimentIds = conversation.experimentIds,
                 turns = conversation.turns, draft = conversation.draft, partial = null, active = null,
                 preparing = false, preview = null, message = null, retryable = false,
                 conversations = archive.conversations.sortedByDescending(AdvisorConversation::updatedAt))
@@ -236,6 +251,7 @@ internal class AiAdvisorViewModel(
         archive = archive.copy(conversations = archive.conversations.map { item ->
             if (item.id == archive.activeId) item.copy(
                 turns = current.turns, recordIds = current.selectedIds, draft = current.draft,
+                experimentIds = current.selectedExperimentIds,
                 updatedAt = if (touch) System.currentTimeMillis() else item.updatedAt
             ) else item
         })
@@ -265,21 +281,32 @@ internal class AiAdvisorViewModel(
         _state.update { it.copy(preparing = true, partial = null, message = null, retryable = false) }
         turnJob = viewModelScope.launch {
             val prepared = try {
-                val attachments = withContext(io) { recordSource.load(snapshot.selectedIds) }
-                val summaries = attachments.map(AiAttachment::summary)
-                if (!aiRecordsAreCompatible(summaries)) throw AiFailure("records_incompatible")
-                AiSendPreview(buildRequest(snapshot.draft.trim(), snapshot.turns, summaries), attachments)
+                val question = snapshot.draft.trim()
+                if (snapshot.selectedExperimentIds.isNotEmpty()) {
+                    if (!gateway.onDevice) throw AiFailure("experiment_local_only")
+                    val experiments = withContext(io) { experimentSource.load(snapshot.selectedExperimentIds) }
+                    if (experiments.size != snapshot.selectedExperimentIds.size) throw AiFailure("experiments_missing")
+                    val request = buildRequest(question, snapshot.turns, emptyList())
+                        .copy(experiments = experiments.map(AiExperimentAttachment::summary))
+                    AiSendPreview(request, emptyList(), experiments)
+                } else {
+                    val attachments = withContext(io) { recordSource.load(snapshot.selectedIds) }
+                    val summaries = attachments.map(AiAttachment::summary)
+                    if (!aiRecordsAreCompatible(summaries)) throw AiFailure("records_incompatible")
+                    AiSendPreview(buildRequest(question, snapshot.turns, summaries), attachments)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 if (version == generation) {
                     _state.update { it.copy(preparing = false) }
-                    turnMessage((error as? AiFailure)?.code ?: "record_read")
+                    turnMessage((error as? AiFailure)?.code
+                        ?: if (snapshot.selectedExperimentIds.isNotEmpty()) "experiment_read" else "record_read")
                 }
                 return@launch
             }
             if (version != generation) return@launch
-            if (prepared.attachment.isNotEmpty()) {
+            if (prepared.attachment.isNotEmpty() || prepared.experimentAttachment.isNotEmpty()) {
                 _state.update { it.copy(preparing = false, preview = prepared) }
             } else {
                 generate(token, prepared, version)
@@ -312,7 +339,8 @@ internal class AiAdvisorViewModel(
     }
 
     private suspend fun generate(token: String, prepared: AiSendPreview, version: Long) {
-        val starting = AiTurn(prepared.request.question, "", prepared.attachment)
+        val starting = AiTurn(prepared.request.question, "", prepared.attachment,
+            experimentAttachment = prepared.experimentAttachment)
         _state.update { it.copy(active = starting, preparing = false, partial = null, draft = "") }
         val reply = StringBuilder()
         var sourceIds = emptyList<String>()

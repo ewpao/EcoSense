@@ -1,6 +1,7 @@
 package com.ecosense.app.core.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.ecosense.app.core.model.Experiment
@@ -11,7 +12,12 @@ import com.ecosense.app.core.model.PollutionType
     tableName = "experiments",
     indices = [
         Index(value = ["pollutionType"]),
-        Index(value = ["createdAt"])
+        Index(value = ["createdAt"]),
+        Index(value = ["pointId"])
+    ],
+    foreignKeys = [
+        ForeignKey(entity = MonitoringPointEntity::class, parentColumns = ["id"], childColumns = ["pointId"],
+            onDelete = ForeignKey.SET_NULL)
     ]
 )
 data class ExperimentEntity(
@@ -25,7 +31,8 @@ data class ExperimentEntity(
     val unit: String,
     val summaryText: String,
     val assumptionsNote: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val pointId: String? = null
 ) {
     fun toDomain(parameters: List<ExperimentParameter> = emptyList()): Experiment = Experiment(
         id = id,
@@ -39,7 +46,8 @@ data class ExperimentEntity(
         summaryText = summaryText,
         assumptionsNote = assumptionsNote,
         createdAt = createdAt,
-        parameters = parameters
+        parameters = parameters,
+        pointId = pointId
     )
 
     companion object {
@@ -54,7 +62,8 @@ data class ExperimentEntity(
             unit = experiment.unit,
             summaryText = experiment.summaryText,
             assumptionsNote = experiment.assumptionsNote,
-            createdAt = experiment.createdAt
+            createdAt = experiment.createdAt,
+            pointId = experiment.pointId
         )
     }
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.ecosense.app.core.model.DayPeriod
 import com.ecosense.app.core.model.EvaluationStatus
 import com.ecosense.app.core.model.MonitoringSession
+import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.core.model.displayTitle
 import com.ecosense.app.feature.monitor.AdvisorChatBubble
@@ -73,7 +74,8 @@ internal fun AiAdvisorScreen(
     onDetach: () -> Unit,
     onEdit: (String) -> Unit,
     onSend: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    experiments: List<Experiment> = emptyList()
 ) {
     val colors = EcoSenseTheme.colors
     val focus = LocalFocusManager.current
@@ -104,6 +106,7 @@ internal fun AiAdvisorScreen(
                     state.historyLoading -> "正在读取对话…"
                     !state.configured -> "AI 模型暂不可用。"
                     !state.onDevice && !state.hasCredential -> "在「系统设置 → AI 连接」录入内测凭证后即可问询。"
+                    state.selectedExperimentIds.isNotEmpty() -> "可以询问所选实验的治理差异、模型和适用条件。"
                     state.selectedIds.isNotEmpty() -> "可以询问这几条记录的趋势、差异和本机评价。"
                     else -> "可以询问国标适用条件、测量方法或污染控制建议。"
                 }
@@ -114,7 +117,7 @@ internal fun AiAdvisorScreen(
                 val interrupted = state.partial === turn && index == turns.lastIndex
                 AiConversationTurn(turn, pending, interrupted, references, onReference)
             }
-            if (!state.busy && state.selectedIds.isEmpty() && !state.historyLoading &&
+            if (!state.busy && !state.hasAttachments && !state.historyLoading &&
                 (state.onDevice || state.hasCredential)) item { AdvisorPromptChips(onEdit) }
         }
 
@@ -130,15 +133,21 @@ internal fun AiAdvisorScreen(
                 .fillMaxWidth().onSizeChanged { composerHeightPx = it.height }.testTag("advisor_composer"),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (state.selectedIds.isNotEmpty()) {
+            if (state.hasAttachments) {
                 Row(
                     Modifier.fillMaxWidth().glassPill(surfaceOpacity = 0.90f).padding(start = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        state.selectedIds.mapIndexed { index, id ->
-                            "R${index + 1} ${records.firstOrNull { it.id == id }?.displayTitle() ?: "记录已不可用"}"
-                        }.joinToString(" · "),
+                        (if (state.selectedExperimentIds.isNotEmpty()) {
+                            state.selectedExperimentIds.mapIndexed { index, id ->
+                                "E${index + 1} ${experiments.firstOrNull { it.id == id }?.title ?: "实验已不可用"}"
+                            }
+                        } else {
+                            state.selectedIds.mapIndexed { index, id ->
+                                "R${index + 1} ${records.firstOrNull { it.id == id }?.displayTitle() ?: "记录已不可用"}"
+                            }
+                        }).joinToString(" · "),
                         Modifier.weight(1f), style = EcoSenseTypography.labelXs, color = colors.text,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
@@ -158,7 +167,7 @@ internal fun AiAdvisorScreen(
                 Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                ChatIcon(Icons.Outlined.Add, "关联记录", "ai_pick_records", !state.busy && !state.historyLoading,
+                ChatIcon(Icons.Outlined.Add, "关联记录或实验", "ai_pick_records", !state.busy && !state.historyLoading,
                     { focus.clearFocus(); onPickRecords() }, size = 46, solid = false)
                 Row(
                     Modifier.weight(1f).heightIn(min = 46.dp).glassPill(RoundedCornerShape(24.dp), surfaceOpacity = 0.90f)
@@ -184,7 +193,7 @@ internal fun AiAdvisorScreen(
                     if (state.busy) ChatIcon(Icons.Outlined.Stop, "停止生成", "ai_stop", true, onStop)
                     else ChatIcon(
                         Icons.Outlined.ArrowUpward,
-                        if (state.retryable) "重试" else if (state.selectedIds.isNotEmpty()) "预览解读" else "发送",
+                        if (state.retryable) "重试" else if (state.hasAttachments) "预览解读" else "发送",
                         "ai_send", canSend, { focus.clearFocus(); onSend() }
                     )
                 }
@@ -223,6 +232,17 @@ private fun AiConversationTurn(
                 verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("本机记录与评价", style = EcoSenseTypography.stationCapsule, color = colors.text)
                 turn.attachment.forEach { AiRecordFacts(it, showLocalName = true) }
+            }
+        }
+        if (turn.experimentAttachment.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth()
+                .glassCard(cornerRadius = EcoSenseRadii.AssistantBubble).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("本机实验结果", style = EcoSenseTypography.stationCapsule, color = colors.text)
+                turn.experimentAttachment.forEach {
+                    Text(it.localTitle, style = EcoSenseTypography.bodyMedium, color = colors.text)
+                    Text(experimentFacts(it.summary), style = EcoSenseTypography.labelXs, color = colors.muted)
+                }
             }
         }
         AdvisorChatBubble(

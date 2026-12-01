@@ -2,9 +2,11 @@ package com.ecosense.app.feature.monitor
 
 import android.content.Context
 import com.ecosense.app.core.data.repository.EvaluationResult
+import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.MonitoringRecord
 import com.ecosense.app.core.model.displayTitle
 import com.ecosense.app.core.model.sourceLabel
+import com.ecosense.app.core.physics.NoiseControlModel
 import com.ecosense.app.feature.advisor.AnalysisNote
 import com.ecosense.app.feature.advisor.ReferenceArticle
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -43,56 +45,109 @@ internal object AnalysisPdf {
     }
 
     fun write(context: Context, output: OutputStream, data: AnalysisPdfData) {
-        PDFBoxResourceLoader.init(context.applicationContext)
-        PDDocument().use { document ->
-            document.documentInformation.title = "EcoSense 环境物理分析报告"
-            document.documentInformation.subject = data.record.session.displayTitle()
-            document.documentInformation.author = "EcoSense"
-            val font = context.assets.open(FONT).use { PDType0Font.load(document, it, true) }
-            ReportPages(document, font).use { pages ->
-                val session = data.record.session
-                val summary = data.record.summary ?: data.record.rows.firstOrNull()
-                val rowOrder = session.notes.contains("按行序")
-                pages.cover(data.record.session.displayTitle(), "生成于 ${date(data.generatedAt)}")
-                pages.section("记录概况")
-                pages.paragraph("地点  ${data.location ?: "未归属地点"}    ·    因子  ${session.pollutionType.labelZh}")
-                pages.paragraph("来源  ${session.sourceLabel()}    ·    指标  ${summary?.metricSubType ?: "未记录"}    ·    单位  ${session.unit}")
-                pages.paragraph("采集时间  " + when {
-                    rowOrder -> "按工作簿行序记录"
-                    session.endTime > session.startTime -> "${date(session.startTime)} 至 ${date(session.endTime)}"
-                    else -> date(session.startTime)
-                })
-                val count = data.record.rows.size
-                pages.paragraph("有效读数  $count 个    ·    校准状态  ${if (session.calibrated) "已校准" else "未校准"}" +
-                    if (session.durationSec > 0) "    ·    记录时长  ${session.durationSec} 秒" else "")
-                pages.stats(listOf("最小值" to session.minValue, "最大值" to session.maxValue, "均值" to session.avgValue) +
-                    listOfNotNull(session.leqValue?.let { "等效声级" to it }), session.unit)
-                pages.section("本机评价")
-                val result = data.evaluation
-                pages.paragraph(listOfNotNull(
-                    result?.status?.labelZh ?: session.evaluationStatus.labelZh,
-                    result?.standardCode ?: session.standardId
-                ).joinToString("  ·  "), emphasis = true)
-                result?.reason?.takeIf(String::isNotBlank)?.let { pages.paragraph(it) }
-                result?.caveat?.takeIf(String::isNotBlank)?.let { pages.paragraph(it, muted = true) }
-                val readings = data.record.rows.filter { it.value.isFinite() }.sortedBy { it.timestamp }
-                if (readings.isNotEmpty()) {
-                    pages.section(if (readings.size == 1) "单点读数" else "记录趋势", minBody = 164f)
-                    pages.trend(readings.map { it.value }, readings.map { it.timestamp }, session.unit, rowOrder)
-                }
-                data.note?.let { note ->
-                    pages.section("端侧 AI 解读")
-                    pages.paragraph(note.text)
-                    if (data.references.isNotEmpty()) {
-                        pages.section("参考资料")
-                        data.references.forEach { article ->
-                            pages.paragraph("${article.code}  ${article.title} · ${article.publisher}", emphasis = true)
-                            pages.paragraph(article.url, muted = true)
-                        }
-                    }
+        writeReport(context, output, "EcoSense 环境物理分析报告", data.record.session.displayTitle()) { pages ->
+            writeMonitoringPages(pages, data)
+        }
+    }
+
+    fun writeExperiment(
+        context: Context, output: OutputStream, experiment: Experiment, generatedAt: Long, location: String? = null
+    ) {
+        writeReport(context, output, "EcoSense 物理性污染实验报告", experiment.title) { pages ->
+            pages.cover(experiment.title, "生成于 ${date(generatedAt)}", heading = "物理性污染实验报告")
+            pages.section("实验概况")
+            pages.paragraph("地点  ${location ?: "未归属地点"}    ·    因子  ${experiment.pollutionType.labelZh}    ·    来源  教学模拟")
+            pages.paragraph("模型  ${experiment.modelName}")
+            pages.paragraph("保存于  ${date(experiment.createdAt)}")
+            experiment.summaryText.takeIf(String::isNotBlank)?.let { pages.paragraph(it) }
+            val reduction = experiment.beforeValue - experiment.afterValue
+            pages.stats(listOf("治理前" to experiment.beforeValue, "治理后" to experiment.afterValue,
+                "前值减后值" to reduction), experiment.unit)
+            pages.section("实验评价")
+            pages.paragraph(experiment.evaluationOutcome(), emphasis = true)
+            val parameters = experiment.noiseLabParameters()
+            val result = parameters?.let(NoiseControlModel::evaluate)
+            if (parameters != null && result != null) {
+                pages.paragraph(noiseExperimentExplanation(parameters, result))
+            }
+            experiment.assumptionsNote.takeIf(String::isNotBlank)?.let { pages.paragraph(it, muted = true) }
+            pages.paragraph("现场达标评价需依据实测数据和适用标准。", muted = true)
+            if (experiment.parameters.isNotEmpty()) {
+                pages.section("已保存参数")
+                experiment.parameters.chunked(2).forEach { pair ->
+                    pages.paragraph(pair.joinToString("    ·    ") { "${it.paramLabel}  ${it.displayExperimentValue()}" }, size = 10f)
                 }
             }
+            if (result != null && result.curve.isNotEmpty()) {
+                pages.section("距离与声级", minBody = 174f)
+                pages.trend(
+                    result.curve.map { it.lpBeforeDb }, emptyList(), experiment.unit, rowOrder = true,
+                    comparison = result.curve.map { it.lpAfterDb },
+                    axisLabels = "${result.curve.first().distanceM.toInt()} m" to "${result.curve.last().distanceM.toInt()} m"
+                )
+            }
+        }
+    }
+
+    private fun writeReport(
+        context: Context,
+        output: OutputStream,
+        title: String,
+        subject: String,
+        render: (ReportPages) -> Unit
+    ) {
+        PDFBoxResourceLoader.init(context.applicationContext)
+        PDDocument().use { document ->
+            document.documentInformation.title = title
+            document.documentInformation.subject = subject
+            document.documentInformation.author = "EcoSense"
+            val font = context.assets.open(FONT).use { PDType0Font.load(document, it, true) }
+            ReportPages(document, font).use(render)
             document.save(output)
+        }
+    }
+
+    private fun writeMonitoringPages(pages: ReportPages, data: AnalysisPdfData) {
+        val session = data.record.session
+        val summary = data.record.summary ?: data.record.rows.firstOrNull()
+        val rowOrder = session.notes.contains("按行序")
+        pages.cover(data.record.session.displayTitle(), "生成于 ${date(data.generatedAt)}")
+        pages.section("记录概况")
+        pages.paragraph("地点  ${data.location ?: "未归属地点"}    ·    因子  ${session.pollutionType.labelZh}")
+        pages.paragraph("来源  ${session.sourceLabel()}    ·    指标  ${summary?.metricSubType ?: "未记录"}    ·    单位  ${session.unit}")
+        pages.paragraph("采集时间  " + when {
+            rowOrder -> "按工作簿行序记录"
+            session.endTime > session.startTime -> "${date(session.startTime)} 至 ${date(session.endTime)}"
+            else -> date(session.startTime)
+        })
+        val count = data.record.rows.size
+        pages.paragraph("有效读数  $count 个    ·    校准状态  ${if (session.calibrated) "已校准" else "未校准"}" +
+            if (session.durationSec > 0) "    ·    记录时长  ${session.durationSec} 秒" else "")
+        pages.stats(listOf("最小值" to session.minValue, "最大值" to session.maxValue, "均值" to session.avgValue) +
+            listOfNotNull(session.leqValue?.let { "等效声级" to it }), session.unit)
+        pages.section("本机评价")
+        val result = data.evaluation
+        pages.paragraph(listOfNotNull(
+            result?.status?.labelZh ?: session.evaluationStatus.labelZh,
+            result?.standardCode ?: session.standardId
+        ).joinToString("  ·  "), emphasis = true)
+        result?.reason?.takeIf(String::isNotBlank)?.let { pages.paragraph(it) }
+        result?.caveat?.takeIf(String::isNotBlank)?.let { pages.paragraph(it, muted = true) }
+        val readings = data.record.rows.filter { it.value.isFinite() }.sortedBy { it.timestamp }
+        if (readings.isNotEmpty()) {
+            pages.section(if (readings.size == 1) "单点读数" else "记录趋势", minBody = 164f)
+            pages.trend(readings.map { it.value }, readings.map { it.timestamp }, session.unit, rowOrder)
+        }
+        data.note?.let { note ->
+            pages.section("端侧 AI 解读")
+            pages.paragraph(note.text)
+            if (data.references.isNotEmpty()) {
+                pages.section("参考资料")
+                data.references.forEach { article ->
+                    pages.paragraph("${article.code}  ${article.title} · ${article.publisher}", emphasis = true)
+                    pages.paragraph(article.url, muted = true)
+                }
+            }
         }
     }
 }
@@ -114,8 +169,8 @@ private class ReportPages(private val document: PDDocument, private val font: PD
 
     init { newPage() }
 
-    fun cover(title: String, date: String) {
-        paragraph("环境物理分析报告", size = 23f, emphasis = true)
+    fun cover(title: String, date: String, heading: String = "环境物理分析报告") {
+        paragraph(heading, size = 23f, emphasis = true)
         paragraph(title, size = 16f)
         paragraph(date, size = 9f, muted = true)
         y -= 8f
@@ -167,10 +222,18 @@ private class ReportPages(private val document: PDDocument, private val font: PD
         y -= 56f
     }
 
-    fun trend(values: List<Double>, timestamps: List<Long>, unit: String, rowOrder: Boolean) {
-        ensureSpace(164f)
-        val low = values.min()
-        val high = values.max()
+    fun trend(
+        values: List<Double>,
+        timestamps: List<Long>,
+        unit: String,
+        rowOrder: Boolean,
+        comparison: List<Double> = emptyList(),
+        axisLabels: Pair<String, String>? = null
+    ) {
+        val showComparison = comparison.isNotEmpty()
+        ensureSpace(if (showComparison) 174f else 164f)
+        val low = values.min().let { minOf(it, comparison.minOrNull() ?: it) }
+        val high = values.max().let { maxOf(it, comparison.maxOrNull() ?: it) }
         val highLabel = "${format(high)} $unit"
         val lowLabel = "${format(low)} $unit"
         val left = MARGIN + maxOf(56f, width(highLabel, 8f) + 9f, width(lowLabel, 8f) + 9f)
@@ -182,33 +245,44 @@ private class ReportPages(private val document: PDDocument, private val font: PD
         repeat(3) { index ->
             line(left, bottom + (top - bottom) * index / 2, right, bottom + (top - bottom) * index / 2, border)
         }
-        val firstTime = timestamps.first()
-        val lastTime = timestamps.last()
+        val firstTime = timestamps.firstOrNull() ?: 0L
+        val lastTime = timestamps.lastOrNull() ?: 0L
         val timed = !rowOrder && firstTime < lastTime
         val stride = ((values.size + 159) / 160).coerceAtLeast(1)
         val indices = values.indices.chunked(stride).flatMap { bucket ->
             listOf(bucket.minBy { values[it] }, bucket.maxBy { values[it] }).distinct().sorted()
         }.let { (it + listOf(0, values.lastIndex)).distinct().sorted() }
-        stream.setStrokingColor(accent.r, accent.g, accent.b)
-        stream.setLineWidth(1.5f)
-        for ((position, index) in indices.withIndex()) {
-            val fraction = when {
-                timed -> (timestamps[index] - firstTime).toDouble() / (lastTime - firstTime)
-                values.size == 1 -> 0.5
-                else -> index.toDouble() / values.lastIndex
-            }.coerceIn(0.0, 1.0)
-            val height = if (high > low) (values[index] - low) / (high - low) else 0.5
-            val px = left + (right - left) * fraction.toFloat()
-            val py = bottom + (top - bottom) * height.toFloat()
-            if (indices.size == 1) fill(px - 2f, py - 2f, 4f, 4f, accent)
-            else if (position == 0) stream.moveTo(px, py) else stream.lineTo(px, py)
+        fun series(readings: List<Double>, color: PdfColor, dashed: Boolean = false) {
+            stream.setStrokingColor(color.r, color.g, color.b)
+            stream.setLineWidth(1.5f)
+            if (dashed) stream.setLineDashPattern(floatArrayOf(5f, 3f), 0f)
+            for ((position, index) in indices.withIndex()) {
+                val fraction = when {
+                    timed -> (timestamps[index] - firstTime).toDouble() / (lastTime - firstTime)
+                    values.size == 1 -> 0.5
+                    else -> index.toDouble() / values.lastIndex
+                }.coerceIn(0.0, 1.0)
+                val height = if (high > low) (readings[index] - low) / (high - low) else 0.5
+                val px = left + (right - left) * fraction.toFloat()
+                val py = bottom + (top - bottom) * height.toFloat()
+                if (indices.size == 1) fill(px - 2f, py - 2f, 4f, 4f, color)
+                else if (position == 0) stream.moveTo(px, py) else stream.lineTo(px, py)
+            }
+            if (indices.size > 1) stream.stroke()
+            if (dashed) stream.setLineDashPattern(floatArrayOf(), 0f)
         }
-        if (indices.size > 1) stream.stroke()
-        val startLabel = if (timed) date(firstTime, clock = true) else "第 1 点"
-        val endLabel = if (timed) date(lastTime, clock = true) else "第 ${values.size} 点"
+        series(values, accent)
+        val afterColor = PdfColor(166, 75, 28)
+        if (showComparison) series(comparison, afterColor, dashed = true)
+        val startLabel = axisLabels?.first ?: if (timed) date(firstTime, clock = true) else "第 1 点"
+        val endLabel = axisLabels?.second ?: if (timed) date(lastTime, clock = true) else "第 ${values.size} 点"
         draw(startLabel, left, bottom - 15, 8f, mutedColor)
         if (values.size > 1) draw(endLabel, right - width(endLabel, 8f), bottom - 15, 8f, mutedColor)
-        y = bottom - 32
+        if (showComparison) {
+            draw("治理前（实线）", left, bottom - 32, 8f, accent)
+            draw("治理后（虚线）", left + 88, bottom - 32, 8f, afterColor)
+        }
+        y = bottom - if (showComparison) 44 else 32
     }
 
     private fun format(value: Double): String {

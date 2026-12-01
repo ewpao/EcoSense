@@ -57,7 +57,8 @@ fun MonitorScreen(
     onOpenManualInput: () -> Unit,
     onOpenCalibration: () -> Unit,
     onSetNoiseZone: (String, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    experimentContent: @Composable () -> Unit = {}
 ) {
     val colors = EcoSenseTheme.colors
     val statusColor = statusColorFor(uiState.heroEvaluation.status)
@@ -365,6 +366,7 @@ fun MonitorScreen(
             }
         }
         PollutionDemoPanel(type = uiState.activeFactor)
+        experimentContent()
     }
 }
 

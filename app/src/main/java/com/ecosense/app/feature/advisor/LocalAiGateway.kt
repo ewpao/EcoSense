@@ -40,8 +40,9 @@ internal class LocalAiGateway(
     }
 
     override fun chat(token: String, request: AiChatRequest): Flow<AiEvent> = flow {
-        val deterministic = if (request.records.isEmpty()) {
-            references.noiseLimitAnswer(request.question) ?: references.calculationAnswer(request.question)
+        val deterministic = if (request.records.isEmpty() && request.experiments.isEmpty()) {
+            references.experimentProtocolAnswer(request.question)
+                ?: references.noiseLimitAnswer(request.question) ?: references.calculationAnswer(request.question)
         } else null
         deterministic?.let { (source, answer) ->
             emit(AiEvent.Meta(AiAccess(LOCAL_AI_MODEL)))
@@ -53,7 +54,13 @@ internal class LocalAiGateway(
         val reasonsOnly = request.records.isNotEmpty() &&
             listOf("无法评价", "不能评价", "评价原因").any(request.question::contains) &&
             listOf("均值", "差异", "趋势", "数值", "比较", "最高", "最低", "时长").none(request.question::contains)
-        val instructions = if (reasonsOnly) {
+        val instructions = if (request.experiments.isNotEmpty()) {
+            """
+            你是 EcoSense 的物理性污染实验助手。用简短中文解释 E 编号对应的教学模拟。
+            以本机计算的前值、后值及前减后为准。说明模型、参数和适用条件，未知条件直接说明缺失。
+            比较实验时先说明参数是否一致。模拟只用于解释变化，现场达标仍需实测和相应标准。
+            """.trimIndent()
+        } else if (reasonsOnly) {
             "你是 EcoSense 的环境监测助手。按照本机给出的评价原因回答问题。如有已知的补齐条件，可告诉用户怎么补。用简短中文纯文本直接作答。"
         } else """
             你是 EcoSense 的环境监测助手。直接用简短中文回答问题，说明原因和下一步。
@@ -62,17 +69,23 @@ internal class LocalAiGateway(
             计算题按资料模板列出已知量和单位、公式、代入步骤与结果。条件缺少时指出需要补充什么。
         """.trimIndent()
         val messages = request.history.takeLast(8).map { it.copy(text = it.text.take(420)) }
-        val factor = PollutionType.entries.firstOrNull { it.name == request.records.firstOrNull()?.factor }
+        val factor = request.experiments.firstOrNull()?.factor
+            ?: PollutionType.entries.firstOrNull { it.name == request.records.firstOrNull()?.factor }
         val articles = if (reasonsOnly) emptyList() else references.match(request.question, factor)
         val system = buildString {
             append(instructions)
             if (articles.isNotEmpty()) {
                 appendLine()
                 appendLine("本地参考资料")
-                articles.forEach { appendLine("${it.code} ${it.summary}") }
+                articles.forEach { appendLine("${it.code} ${it.summary.take(550)}") }
             }
         }.trimEnd()
         val question = buildString {
+            if (request.experiments.isNotEmpty()) {
+                appendLine("本机实验摘要")
+                request.experiments.forEach { appendLine(experimentFacts(it)) }
+                appendLine("问题")
+            }
             if (request.records.isNotEmpty()) {
                 appendLine("本机记录")
                 request.records.forEach { appendLine(recordFacts(it, reasonsOnly)) }
@@ -106,9 +119,12 @@ internal class LocalAiGateway(
                 history = history.drop(2)
             }
         }
-        if (!started && (articles.isNotEmpty() || request.records.isNotEmpty())) {
+        if (!started && (articles.isNotEmpty() || request.records.isNotEmpty() || request.experiments.isNotEmpty())) {
             announceSources()
-            val fallback = if (request.records.isNotEmpty()) {
+            val fallback = if (request.experiments.isNotEmpty()) {
+                request.experiments.joinToString("\n\n", transform = ::experimentFacts) +
+                    "\n\n现场达标评价需依据实测数据和适用标准。"
+            } else if (request.records.isNotEmpty()) {
                 "本机记录摘要\n" + request.records.joinToString("\n") { recordFacts(it, reasonsOnly).trimEnd() }
             } else {
                 articles.joinToString("\n\n") { "${it.code} ${it.title}\n${it.summary}" }

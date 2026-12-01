@@ -3,6 +3,7 @@ package com.ecosense.app.feature.monitor
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Insets
 import android.provider.Settings
 import android.view.ViewGroup
@@ -16,11 +17,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,7 +29,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -643,31 +643,79 @@ class EcoSenseShellUiTest {
     }
 
     @Test
-    fun noiseLabSavesAndReopensTheShieldedExperimentWithoutMonitoringData() {
-        composeRule.onNodeWithTag("nav_analysis").performClick()
-        composeRule.onNodeWithTag("analysis_noise_lab").performClick()
-        val list = composeRule.onNodeWithTag("noise_lab_screen")
-        list.performScrollToNode(hasTestTag("lab_barrier"))
-        composeRule.onNodeWithTag("lab_barrier").performClick()
-        list.performScrollToNode(hasTestTag("lab_curve"))
+    fun monitorLabSavesAndAnalysisEvaluatesTheShieldedExperimentWithoutMonitoringData() {
+        composeRule.onNodeWithTag("noise_lab_expand").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_barrier").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_curve").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_before").assertTextEquals("65.0 dB")
         composeRule.onNodeWithTag("lab_after").assertTextEquals("55.0 dB")
         composeRule.onNodeWithTag("lab_reduction").assertTextEquals("10.0 dB")
-        list.performScrollToNode(hasTestTag("lab_save"))
-        composeRule.onNodeWithTag("lab_save").performClick()
+        composeRule.onNodeWithTag("lab_save").performScrollTo().performClick()
         waitUntil { noiseLab.state.value.saved && noiseLab.history.value.size == 1 }
         val saved = noiseLab.history.value.single()
         assertThat(saved.beforeValue).isEqualTo(65.0)
         assertThat(saved.afterValue).isEqualTo(55.0)
         assertThat(saved.noiseLabParameters()?.rMeters).isEqualTo(10.0)
-        list.performScrollToNode(hasTestTag("lab_reset"))
-        composeRule.onNodeWithTag("lab_reset").performClick()
-        waitUntil { !noiseLab.state.value.parameters.barrierOn }
-        list.performScrollToNode(hasTestTag("lab_history_${saved.id}"))
-        composeRule.onNodeWithTag("lab_history_${saved.id}").performClick()
+        composeRule.onNodeWithTag("lab_review").performScrollTo().performClick()
+        composeRule.onNodeWithTag("nav_analysis").assertIsSelected()
+        composeRule.onNodeWithTag("noise_lab_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("analysis_experiment_${saved.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("experiment_evaluation_outcome").assertTextEquals("模型预测声级降低 10.0 dB")
         composeRule.onNodeWithTag("lab_after").assertTextEquals("55.0 dB")
-        list.performScrollToNode(hasTestTag("lab_curve"))
-        composeRule.onNodeWithTag("lab_curve").assertIsDisplayed()
+        composeRule.onNodeWithTag("lab_curve").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_analysis_pdf").assertIsDisplayed().performClick()
+        val exportIntent = shadowOf(composeRule.activity).nextStartedActivityForResult.intent
+        assertThat(exportIntent.action).isEqualTo(Intent.ACTION_CREATE_DOCUMENT)
+        assertThat(exportIntent.getStringExtra(Intent.EXTRA_TITLE)).startsWith("EcoSense-实验报告-噪声治理实验")
+        composeRule.onNodeWithTag("analysis_mode_records").performScrollTo().performClick()
+        composeRule.onNodeWithTag("experiment_evaluation_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_analysis_pdf").assertIsNotEnabled()
+        composeRule.onNodeWithTag("analysis_mode_experiments").performClick()
+        composeRule.onNodeWithTag("experiment_evaluation_outcome").assertTextEquals("模型预测声级降低 10.0 dB")
+    }
+
+    @Test
+    fun locationDrawerManagesExperimentsIndependentlyAndDetachesOnLocationDeletion() {
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        addLocation("教学场地")
+        waitUntil { viewModel.uiState.value.activePoint?.name == "教学场地" }
+        val pointId = requireNotNull(viewModel.uiState.value.activePoint).id
+        composeRule.onNodeWithTag("drawer_mode_experiments").performClick()
+        composeRule.onNodeWithTag("location_add_experiment_$pointId").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_save").performScrollTo().performClick()
+        waitUntil { noiseLab.history.value.size == 1 }
+        val first = noiseLab.history.value.single()
+        assertThat(first.pointId).isEqualTo(pointId)
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        composeRule.onNodeWithTag("experiment_edit_${first.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("experiment_title_input").performTextReplacement("屏障对照")
+        composeRule.onNodeWithTag("experiment_title_save").performClick()
+        waitUntil { noiseLab.history.value.single().title == "屏障对照" && !viewModel.uiState.value.isManagingLocations }
+        composeRule.onNodeWithTag("drawer_experiment_${first.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("analysis_experiment_${first.id}").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        composeRule.onNodeWithTag("location_add_experiment_$pointId").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_save").performScrollTo().performClick()
+        waitUntil { noiseLab.history.value.size == 2 }
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        composeRule.onNodeWithTag("drawer_mode_records").performClick()
+        composeRule.onNodeWithTag("drawer_experiment_${first.id}").assertDoesNotExist()
+        composeRule.onNodeWithTag("drawer_mode_experiments").performClick()
+        composeRule.onNodeWithTag("drawer_batch_delete").performClick()
+        composeRule.onNodeWithTag("batch_delete_experiment_${first.id}").performClick()
+        composeRule.onNodeWithTag("batch_delete_review").performClick()
+        composeRule.onNodeWithTag("batch_delete_confirm").performClick()
+        waitUntil { noiseLab.history.value.size == 1 && !viewModel.uiState.value.isManagingLocations }
+        val remaining = noiseLab.history.value.single()
+        assertThat(remaining.id).isNotEqualTo(first.id)
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        composeRule.onNodeWithTag("location_delete_$pointId").performScrollTo().performClick()
+        composeRule.onNodeWithTag("location_confirm_delete").performClick()
+        waitUntil { noiseLab.history.value.single().pointId == null }
+        composeRule.onNodeWithTag("drawer_experiment_${remaining.id}").performScrollTo().assertIsDisplayed()
+        assertThat(noiseLab.history.value.single().parameters).isNotEmpty()
+        assertThat(viewModel.records.value).isEmpty()
     }
 
     @Test
