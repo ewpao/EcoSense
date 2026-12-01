@@ -85,6 +85,35 @@ class AnalysisPdfTest {
         saveSample("experiment-preview.pdf", bytes)
     }
 
+    @Test
+    fun measuredExperimentPdfDistinguishesPredictionFromRetest() {
+        fun reading(id: String, time: Long, value: Double): NoiseRecordContext {
+            val session = MonitoringSession(id, PollutionType.NOISE, DataSource.MANUAL, null,
+                time, time, 1, unit = "dB(A)", minValue = value, maxValue = value, avgValue = value, title = id)
+            return requireNotNull(MonitoringRecord(session, listOf(Measurement(
+                "reading-$id", PollutionType.NOISE, value, "dB(A)", time, DataSource.MANUAL, true,
+                null, sessionId = id, metricSubType = "LAeq"
+            ))).noiseContext())
+        }
+        val before = reading("施工前", stamp, 66.0)
+        val after = reading("施工后", stamp + 20_000, 60.0)
+        val plan = Experiment("measured", PollutionType.NOISE, "屏障治理方案", MEASURED_NOISE_MODEL,
+            66.0, 58.0, -8.0, "dB(A)", "实测基线与治理方案预测", SAME_RECEIVER_NOTE, stamp + 10_000,
+            baselineRecordId = before.session.id, retestRecordId = after.session.id)
+        val bytes = ByteArrayOutputStream().use { output ->
+            AnalysisPdf.writeExperiment(context, output, plan, stamp + 30_000,
+                verification = requireNotNull(plan.noiseVerification(before, after)))
+            output.toByteArray()
+        }
+        PDDocument.load(bytes).use { pdf ->
+            val text = PDFTextStripper().getText(pdf)
+            listOf("实测基线与模型预测", "预测复测", "复测验证", "施工前", "施工后", "实测降幅", "实测值减预测值")
+                .forEach { assertThat(text).contains(it) }
+            assertThat(text).doesNotContain("尚无可用")
+        }
+        saveSample("noise-governance-preview.pdf", bytes)
+    }
+
     private fun createPdf(note: String): ByteArray {
         val sequence = listOf(47.1, 48.6, 48.4, 50.0, 54.2, 51.3, 51.0, 52.7, 49.6, 50.3, 48.7)
         val session = MonitoringSession(

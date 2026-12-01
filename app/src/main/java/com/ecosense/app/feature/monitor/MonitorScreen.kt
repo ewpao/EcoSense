@@ -58,6 +58,7 @@ fun MonitorScreen(
     onOpenCalibration: () -> Unit,
     onSetNoiseZone: (String, String) -> Unit,
     modifier: Modifier = Modifier,
+    vibrationWindow: com.ecosense.app.core.physics.VibrationWindow? = null,
     experimentContent: @Composable () -> Unit = {}
 ) {
     val colors = EcoSenseTheme.colors
@@ -364,6 +365,9 @@ fun MonitorScreen(
                     value = formatElapsed(uiState.elapsedSec)
                 )
             }
+        }
+        if (uiState.activeFactor == PollutionType.VIBRATION) {
+            VibrationAnalysisCard(vibrationWindow, uiState.isMonitoring)
         }
         PollutionDemoPanel(type = uiState.activeFactor)
         experimentContent()

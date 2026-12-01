@@ -25,6 +25,11 @@ fun formatRecordTime(timestamp: Long): String =
     recordDateFormat.format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()))
 
 const val EXCEL_IMPORT_NOTE = "Excel 导入"
+internal const val LIGHT_ZONE_NOTE = "录入时光环境分区 "
+
+internal fun MonitoringSession.savedLightZone(): String? =
+    notes.lineSequence().firstOrNull { it.startsWith(LIGHT_ZONE_NOTE) }
+        ?.removePrefix(LIGHT_ZONE_NOTE)?.let { it.takeIf(LIGHT_ZONE_LABELS::containsKey).orEmpty() }
 
 fun MonitoringSession.sourceLabel(): String =
     if (notes.startsWith(EXCEL_IMPORT_NOTE)) EXCEL_IMPORT_NOTE else source.labelZh

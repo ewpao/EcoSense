@@ -67,7 +67,7 @@ class PhaseB1PersistenceAndDataStoreE2eTest {
     private fun openFileDb(context: Context, name: String): EcoSenseDatabase {
         val dbFile = File(tempFolder.root, name)
         return Room.databaseBuilder(context, EcoSenseDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(EcoSenseDatabase.MIGRATION_1_2, EcoSenseDatabase.MIGRATION_2_3)
+            .addMigrations(EcoSenseDatabase.MIGRATION_1_2, EcoSenseDatabase.MIGRATION_2_3, EcoSenseDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
     }
@@ -551,13 +551,13 @@ class PhaseB1PersistenceAndDataStoreE2eTest {
         val root = resolveProjectRoot()
         val schemaFile = File(
             root,
-            "app/schemas/com.ecosense.app.core.data.local.EcoSenseDatabase/3.json"
+            "app/schemas/com.ecosense.app.core.data.local.EcoSenseDatabase/4.json"
         )
         assertTrue("Expected exported Room schema at ${schemaFile.absolutePath}", schemaFile.exists())
 
         val schemaJson = Json.parseToJsonElement(schemaFile.readText(Charsets.UTF_8)).jsonObject
         val databaseObj = schemaJson["database"]!!.jsonObject
-        assertEquals(3, databaseObj["version"]!!.jsonPrimitive.int)
+        assertEquals(4, databaseObj["version"]!!.jsonPrimitive.int)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = openFileDb(context, "b1_current_schema.db")
         try {
@@ -619,6 +619,8 @@ class PhaseB1PersistenceAndDataStoreE2eTest {
                 assertEquals(null, measurement.sampleDurationSec)
                 val experiment = requireNotNull(db.experimentDao().getWithParamsById("legacy-experiment")).experiment
                 assertEquals(null, experiment.pointId)
+                assertEquals(null, experiment.baselineRecordId)
+                assertEquals(null, experiment.retestRecordId)
                 assertEquals(55.0, experiment.afterValue, 0.0)
             } finally {
                 db.close()

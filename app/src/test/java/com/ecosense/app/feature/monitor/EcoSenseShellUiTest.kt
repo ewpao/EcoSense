@@ -1,10 +1,14 @@
 package com.ecosense.app.feature.monitor
 
 import android.app.Application
+import android.app.DatePickerDialog
+import android.content.DialogInterface
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Insets
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.provider.Settings
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -87,6 +91,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSensor
+import org.robolectric.shadows.ShadowSensorManager
+import org.robolectric.shadows.ShadowDialog
 import android.os.Looper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -153,7 +160,7 @@ class EcoSenseShellUiTest {
             referenceLibrary = com.ecosense.app.feature.advisor.ReferenceLibrary.fromAssets(context)
         )
 
-        noiseLab = NoiseLabViewModel(ExperimentRepository(db, db.experimentDao(), context))
+        noiseLab = NoiseLabViewModel(ExperimentRepository(db, db.experimentDao(), context), viewModel::loadRecord)
         composeRule.setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             EcoSenseTheme(darkTheme = state.isDarkTheme) {
@@ -645,7 +652,11 @@ class EcoSenseShellUiTest {
     @Test
     fun monitorLabSavesAndAnalysisEvaluatesTheShieldedExperimentWithoutMonitoringData() {
         composeRule.onNodeWithTag("noise_lab_expand").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_teaching").performScrollTo().performClick()
         composeRule.onNodeWithTag("lab_barrier").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_curve").assertDoesNotExist()
+        composeRule.onNodeWithTag("lab_model_details").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.onNodeWithTag("lab_curve").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_before").assertTextEquals("65.0 dB")
         composeRule.onNodeWithTag("lab_after").assertTextEquals("55.0 dB")
@@ -680,8 +691,14 @@ class EcoSenseShellUiTest {
         addLocation("教学场地")
         waitUntil { viewModel.uiState.value.activePoint?.name == "教学场地" }
         val pointId = requireNotNull(viewModel.uiState.value.activePoint).id
+        composeRule.onNodeWithTag("drawer_close").performClick()
+        composeRule.onNodeWithTag("btn_factor_picker").performClick()
+        composeRule.onNodeWithTag("factor_menu_LIGHT").performClick()
+        waitUntil { viewModel.uiState.value.activeFactor == PollutionType.LIGHT }
+        composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("drawer_mode_experiments").performClick()
         composeRule.onNodeWithTag("location_add_experiment_$pointId").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_teaching").performScrollTo().performClick()
         composeRule.onNodeWithTag("lab_save").performScrollTo().performClick()
         waitUntil { noiseLab.history.value.size == 1 }
         val first = noiseLab.history.value.single()
@@ -696,6 +713,7 @@ class EcoSenseShellUiTest {
 
         composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("location_add_experiment_$pointId").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lab_teaching").performScrollTo().performClick()
         composeRule.onNodeWithTag("lab_save").performScrollTo().performClick()
         waitUntil { noiseLab.history.value.size == 2 }
         composeRule.onNodeWithTag("btn_drawer").performClick()
@@ -716,6 +734,232 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("drawer_experiment_${remaining.id}").performScrollTo().assertIsDisplayed()
         assertThat(noiseLab.history.value.single().parameters).isNotEmpty()
         assertThat(viewModel.records.value).isEmpty()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun measuredGovernanceFreezesPredictionAndLinksRetest(): Unit = runBlocking {
+        fun press(tag: String) {
+            composeRule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        }
+        val baseTime = 1_700_000_000_000L
+        for ((index, item) in listOf("baseline-noise" to 66.0, "retest-noise" to 60.0).withIndex()) {
+            val (id, value) = item
+            val at = baseTime + index * 20_000
+            val session = MonitoringSession(id, PollutionType.NOISE, DataSource.MANUAL, null, at, at, 10,
+                unit = "dB(A)", minValue = value, maxValue = value, avgValue = value, leqValue = value,
+                calibrated = true, title = if (index == 0) "屏障施工前" else "屏障施工后")
+            repository.saveSessionWithMeasurements(session, listOf(
+                Measurement("reading-$id", PollutionType.NOISE, value, "dB(A)", at, DataSource.MANUAL, true,
+                    null, sessionId = id, metricSubType = "LAeq", dayPeriod = DayPeriod.DAYTIME)
+            ))
+        }
+        waitUntil { viewModel.records.value.size == 2 }
+        press("noise_lab_expand")
+        composeRule.onNodeWithTag("lab_step_body_baseline").assertExists()
+        composeRule.onNodeWithTag("lab_step_body_predict").assertDoesNotExist()
+        composeRule.onNodeWithTag("lab_step_body_retest").assertDoesNotExist()
+        press("lab_pick_baseline")
+        composeRule.onNodeWithTag("analysis_date_filter").assertIsDisplayed()
+        press("lab_choose_baseline-noise")
+        waitUntil { noiseLab.state.value.baseline?.leq == 66.0 && !noiseLab.state.value.saving }
+        composeRule.onNodeWithTag("lab_baseline_summary").assertDoesNotExist()
+        press("lab_step_baseline")
+        composeRule.onNodeWithTag("lab_baseline_summary").performScrollTo().assertIsDisplayed()
+        press("lab_step_predict")
+        composeRule.onNodeWithTag("lab_distance_mode").assertDoesNotExist()
+        press("lab_distance_options")
+        composeRule.onNodeWithTag("lab_distance_mode").performScrollTo().assertIsDisplayed()
+        press("lab_distance_options")
+        composeRule.onNodeWithTag("lab_loss").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(8f) }
+        composeRule.onNodeWithTag("lab_after").performScrollTo().assertTextEquals("58.0 dB(A)")
+        press("lab_save")
+        waitUntil { noiseLab.state.value.saved && !noiseLab.state.value.saving }
+        val id = requireNotNull(noiseLab.state.value.savedExperimentId)
+        composeRule.onNodeWithTag("lab_loss").assertDoesNotExist()
+        composeRule.onNodeWithTag("lab_step_body_predict").assertDoesNotExist()
+        composeRule.onNodeWithTag("lab_step_body_retest").assertExists()
+        press("lab_pick_retest")
+        composeRule.onNodeWithTag("lab_choose_baseline-noise").assertDoesNotExist()
+        press("lab_choose_retest-noise")
+        waitUntil { noiseLab.state.value.savedExperiment?.retestRecordId == "retest-noise" && !noiseLab.state.value.saving }
+        composeRule.onNodeWithTag("lab_verification_predicted").performScrollTo().assertTextEquals("8 dB")
+        composeRule.onNodeWithTag("lab_verification_measured").performScrollTo().assertTextEquals("6 dB")
+        composeRule.onNodeWithTag("lab_verification_difference").performScrollTo().assertTextEquals("+2 dB")
+        val metrics = listOf("predicted", "measured", "difference").map {
+            composeRule.onNodeWithTag("lab_verification_$it").fetchSemanticsNode().boundsInRoot
+        }
+        assertThat(metrics.map { it.top }.distinct()).hasSize(1)
+        assertThat(metrics.zipWithNext().all { (a, b) -> a.right < b.left }).isTrue()
+        composeRule.onNodeWithTag("compare_chart").assertDoesNotExist()
+        press("lab_verification_details")
+        composeRule.onNodeWithTag("compare_chart").performScrollTo().assertIsDisplayed()
+        press("lab_verification_details")
+        press("lab_review")
+        waitUntil { composeRule.onAllNodesWithTag("lab_verification").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("lab_verification_measured").performScrollTo().assertTextEquals("6 dB")
+        press("lab_continue")
+        waitUntil { !noiseLab.state.value.saving && noiseLab.state.value.savedExperimentId == id }
+        press("lab_saved_plans")
+        press("lab_reopen_$id")
+        waitUntil { !noiseLab.state.value.saving && noiseLab.state.value.savedExperimentId == id }
+        press("lab_retest_options")
+        press("lab_start_retest")
+        waitUntil { viewModel.uiState.value.isMonitoring && viewModel.uiState.value.waveformPreview.isNotEmpty() }
+        press("lab_start_retest")
+        waitUntil {
+            val current = noiseLab.state.value
+            current.retest?.session?.source == DataSource.SENSOR && !current.saving && !current.awaitingRetest
+        }
+        val fresh = requireNotNull(noiseLab.state.value.retest?.session?.id)
+        assertThat(fresh).isNotEqualTo("retest-noise")
+        repository.deleteSession(fresh)
+        waitUntil { noiseLab.state.value.savedExperiment?.retestRecordId == null }
+        val frozen = requireNotNull(noiseLab.state.value.savedExperiment)
+        assertThat(frozen.afterValue).isEqualTo(58.0)
+        assertThat(frozen.baselineRecordId).isEqualTo("baseline-noise")
+    }
+
+    @Test
+    fun phaseTwoVibrationDisplaysSignedWaveformAndSavesFrequencyFromSensorTimestamps() {
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = ShadowSensor.newInstance(Sensor.TYPE_LINEAR_ACCELERATION)
+        val shadow = shadowOf(manager)
+        shadow.addSensor(sensor)
+        composeRule.onNodeWithTag("btn_factor_picker").performClick()
+        composeRule.onNodeWithTag("factor_menu_VIBRATION").performClick()
+        waitUntil { viewModel.uiState.value.activeFactor == PollutionType.VIBRATION }
+        composeRule.onNodeWithTag("btn_start_stop").performScrollTo().performClick()
+        waitUntil { shadow.listeners.isNotEmpty() }
+        val start = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+        for (batch in 0..9) {
+            composeRule.runOnIdle {
+                for (index in batch * 16 until (batch + 1) * 16) {
+                    val event = ShadowSensorManager.createSensorEvent(3)
+                    event.timestamp = start + index * 20_000_000L
+                    event.values[0] = 0f
+                    event.values[1] = kotlin.math.sin(2.0 * Math.PI * 7.0 * index / 50.0).toFloat()
+                    event.values[2] = 0f
+                    shadow.sendSensorEventToListeners(event, sensor)
+                }
+            }
+            waitUntil {
+                (viewModel.vibrationWindow.value?.samples?.lastOrNull()?.timeNanos ?: 0L) >= start + batch * 16 * 20_000_000L
+            }
+        }
+        val window = requireNotNull(viewModel.vibrationWindow.value)
+        assertThat(window.samples.minOf { it.y }).isLessThan(-0.9)
+        composeRule.onNodeWithTag("vibration_wave").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("vibration_spectrum_tab").performScrollTo().performClick()
+        composeRule.onNodeWithTag("vibration_fft").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("vibration_peak").performScrollTo().assertTextContains("Y 轴", substring = true)
+        composeRule.onNodeWithTag("btn_start_stop").performScrollTo().performClick()
+        waitUntil { viewModel.records.value.any { it.pollutionType == PollutionType.VIBRATION } }
+        val saved = viewModel.records.value.single { it.pollutionType == PollutionType.VIBRATION }
+        assertThat(saved.sampleRateHz).isEqualTo(50)
+        assertThat(saved.dominantFreqHz!!).isWithin(0.4).of(7.0)
+        composeRule.onNodeWithTag("nav_analysis").performClick()
+        waitUntil { composeRule.onAllNodesWithTag("analysis_dominant_frequency").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("analysis_dominant_frequency").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun phaseTwoLightSetupAndWbgtRetainSeparateConditions() {
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        composeRule.onNodeWithTag("drawer_add_location").performClick()
+        composeRule.onNodeWithTag("location_name_input").performTextInput("固定测试点")
+        composeRule.onNodeWithTag("location_light_zone_picker").performScrollTo().performClick()
+        composeRule.onNodeWithTag("location_light_zone_E3").performScrollTo().performClick()
+        composeRule.onNodeWithTag("location_save").performScrollTo().performClick()
+        waitUntil { viewModel.uiState.value.activePoint?.lightZoneCode == "E3" }
+        composeRule.onNodeWithTag("drawer_close").performClick()
+        composeRule.onNodeWithTag("btn_factor_picker").performClick()
+        composeRule.onNodeWithTag("factor_menu_LIGHT").performClick()
+        waitUntil { viewModel.uiState.value.activeFactor == PollutionType.LIGHT }
+        composeRule.onNodeWithTag("btn_manual_input").performScrollTo().performClick()
+        composeRule.onNodeWithTag("manual_value_input").performScrollTo().performTextInput("6")
+        composeRule.onNodeWithTag("manual_light_vertical").performScrollTo().performClick()
+        composeRule.onNodeWithText("熄灯时段前").performScrollTo().performClick()
+        composeRule.onNodeWithTag("manual_save_btn").performScrollTo().performClick()
+        waitUntil { viewModel.records.value.any { it.pollutionType == PollutionType.LIGHT } }
+        composeRule.onNodeWithTag("monitor_experiment_expand").performScrollTo().performClick()
+        composeRule.onNodeWithTag("analysis_date_filter").performScrollTo().assertIsDisplayed()
+        waitUntil { composeRule.onAllNodesWithTag("history_open_analysis").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("history_open_analysis").performScrollTo().performClick()
+        waitUntil { composeRule.onAllNodesWithTag("analysis_evaluation_reason").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("analysis_evaluation_reason").performScrollTo()
+            .assertTextContains("缺少已校准的外部照度仪器", substring = true)
+        assertThat(viewModel.records.value.single { it.pollutionType == PollutionType.LIGHT }.notes).contains("E3")
+
+        composeRule.onNodeWithTag("nav_monitor").performClick()
+        composeRule.onNodeWithTag("btn_factor_picker").performClick()
+        composeRule.onNodeWithTag("factor_menu_THERMAL").performClick()
+        waitUntil { viewModel.uiState.value.activeFactor == PollutionType.THERMAL }
+        composeRule.onNodeWithTag("btn_manual_input").performScrollTo().performClick()
+        composeRule.onNodeWithTag("manual_thermal_wbgt").performScrollTo().performClick()
+        composeRule.onNodeWithTag("manual_value_input").performScrollTo().performTextInput("27.5")
+        composeRule.onNodeWithTag("manual_calibrated").performScrollTo().performClick()
+        composeRule.onNodeWithTag("manual_save_btn").performScrollTo().performClick()
+        waitUntil { viewModel.records.value.any { it.pollutionType == PollutionType.THERMAL } }
+        composeRule.onNodeWithTag("nav_analysis").performClick()
+        waitUntil { composeRule.onAllNodesWithTag("analysis_evaluation_reason").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("analysis_evaluation_reason").performScrollTo()
+            .assertTextContains("劳动强度与接触时间率", substring = true)
+    }
+
+    @Test
+    fun phaseTwoDateFilterAndGovernanceComparisonUseSelectedRecords(): Unit = runBlocking {
+        fun openWorkspaceControl(tag: String) {
+            composeRule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        }
+        val localDate = java.time.LocalDate.of(2026, 11, 30)
+        val start = localDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        for ((index, id) in listOf("baseline", "after").withIndex()) {
+            val mean = if (index == 0) 66.0 else 57.0
+            val timestamp = start + index * 3_000L
+            val session = MonitoringSession(id, PollutionType.LIGHT, DataSource.MANUAL, null, timestamp, timestamp + 2_000,
+                2, unit = "lx", minValue = mean - 1, maxValue = mean + 1, avgValue = mean,
+                title = if (index == 0) "治理前样例" else "治理后样例")
+            val readings = (0..1).map { sample ->
+                Measurement("$id-$sample", PollutionType.LIGHT, mean - 1 + 2 * sample, "lx", timestamp + sample * 1_000L,
+                    DataSource.MANUAL, false, null, sessionId = id, metricSubType = "ILLUMINANCE_H", isSessionSummary = false)
+            }
+            repository.saveSessionWithMeasurements(session, readings)
+        }
+        waitUntil { viewModel.records.value.size == 2 }
+        composeRule.onNodeWithTag("btn_factor_picker").performClick()
+        composeRule.onNodeWithTag("factor_menu_LIGHT").performClick()
+        waitUntil { viewModel.uiState.value.activeFactor == PollutionType.LIGHT }
+        openWorkspaceControl("monitor_experiment_expand")
+        openWorkspaceControl("analysis_date_start")
+        composeRule.runOnIdle {
+            val date = ShadowDialog.getLatestDialog() as DatePickerDialog
+            date.datePicker.updateDate(2026, 11, 1)
+            date.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        composeRule.onNodeWithText("所选日期范围内没有光污染记录。").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_analysis").performClick()
+        composeRule.onNodeWithTag("analysis_date_filter").assertDoesNotExist()
+        composeRule.onNodeWithTag("analysis_compare_open").assertDoesNotExist()
+        waitUntil { composeRule.onAllNodesWithTag("analysis_record_title").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("analysis_record_title").assertTextEquals("治理后样例")
+        composeRule.onNodeWithTag("nav_monitor").performClick()
+        composeRule.onNodeWithText("所选日期范围内没有光污染记录。").performScrollTo().assertIsDisplayed()
+        openWorkspaceControl("analysis_date_reset")
+        openWorkspaceControl("history_select_baseline")
+        waitUntil { composeRule.onAllNodesWithTag("history_statistics").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("标准差 · lx").performScrollTo().assertIsDisplayed()
+        openWorkspaceControl("analysis_compare_open")
+        openWorkspaceControl("compare_before")
+        composeRule.onNodeWithTag("compare_choose_baseline").performClick()
+        openWorkspaceControl("compare_after")
+        composeRule.onNodeWithTag("compare_choose_after").performClick()
+        waitUntil { composeRule.onAllNodesWithTag("compare_chart").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("compare_value_算术均值").performScrollTo().assertTextContains("-9 lx", substring = true)
+        composeRule.onNodeWithTag("compare_chart").performScrollTo().assertIsDisplayed()
+        openWorkspaceControl("history_open_analysis")
+        waitUntil { composeRule.onAllNodesWithTag("analysis_record_title").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("analysis_record_title").assertTextEquals("治理前样例")
     }
 
     @Test

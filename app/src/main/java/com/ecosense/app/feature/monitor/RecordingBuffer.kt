@@ -1,6 +1,9 @@
 package com.ecosense.app.feature.monitor
 
 import com.ecosense.app.core.model.PollutionType
+import com.ecosense.app.core.physics.AccelerationSample
+import com.ecosense.app.core.physics.VibrationAnalyzer
+import com.ecosense.app.core.physics.VibrationWindow
 import com.ecosense.app.core.sensors.SensorReadingEvent
 import kotlin.math.log10
 import kotlin.math.pow
@@ -17,6 +20,8 @@ internal class RecordingBuffer(private val maxWindows: Int = 4096) {
     private val all = Stats()
     private val recent = ArrayDeque<Double>(24)
     private val windows = ArrayList<Window>()
+    private val axes = ArrayDeque<AccelerationSample>(VibrationAnalyzer.MAX_SAMPLES)
+    private var samplesSinceVibrationUpdate = 0
     private var intervalMs = 1000L
     private var lastOffset = 0L
 
@@ -33,6 +38,11 @@ internal class RecordingBuffer(private val maxWindows: Int = 4096) {
         all.add(event.value, duration)
         if (recent.size == 24) recent.removeFirst()
         recent.addLast(event.value)
+        event.acceleration?.let {
+            if (axes.size == VibrationAnalyzer.MAX_SAMPLES) axes.removeFirst()
+            axes.addLast(it)
+            samplesSinceVibrationUpdate++
+        }
 
         lastOffset = maxOf(lastOffset, event.timestampMs - startMs)
         var windowStart = lastOffset / intervalMs * intervalMs
@@ -50,6 +60,12 @@ internal class RecordingBuffer(private val maxWindows: Int = 4096) {
     fun recentValues(): List<Double> = recent.toList()
 
     fun summary(): RecordingSummary? = all.summary()
+
+    fun vibrationWindow(force: Boolean = false): VibrationWindow? {
+        if (axes.isEmpty() || (!force && axes.size > 1 && samplesSinceVibrationUpdate < 16)) return null
+        samplesSinceVibrationUpdate = 0
+        return VibrationAnalyzer.analyze(axes.toList())
+    }
 
     fun samples(): List<RecordingSample> = windows.map {
         RecordingSample(it.offsetMs, it.stats.leq() ?: it.stats.mean, it.stats.acousticSeconds.takeIf { seconds -> seconds > 0 })

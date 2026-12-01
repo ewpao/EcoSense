@@ -2,6 +2,7 @@ package com.ecosense.app.core.sensors
 
 import com.ecosense.app.core.model.DataSource
 import com.ecosense.app.core.model.PollutionType
+import com.ecosense.app.core.physics.AccelerationSample
 import kotlinx.coroutines.flow.Flow
 
 sealed interface SensorCapability {
@@ -42,7 +43,8 @@ data class SensorReadingEvent(
     val audioSourceInfo: String? = null,
     val samplingDurationSec: Double = 0.0,
     val frequencyBandHz: Double? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val acceleration: AccelerationSample? = null
 )
 
 interface SensorProvider {

@@ -4,6 +4,8 @@ import com.ecosense.app.core.data.repository.ExperimentRepository
 import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.feature.monitor.noiseLabParameters
+import com.ecosense.app.feature.monitor.usesMeasuredBaseline
+import com.ecosense.app.feature.monitor.usesDistanceModel
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -17,7 +19,8 @@ internal data class AiExperimentSummary(
     val after: Double,
     val reduction: Double,
     val unit: String,
-    val conditions: String?
+    val conditions: String?,
+    val measuredBaseline: Boolean = false
 )
 
 internal fun interface AiExperimentSource {
@@ -38,21 +41,29 @@ internal fun Experiment.summaryForAi(ref: String): AiExperimentSummary {
     }
     val conditions = noiseLabParameters()?.let { params ->
         fun db(value: Double) = formatAiNumber(value, "dB")
-        "自由声场点声源。参考声级 ${db(params.l0Db)} dB（距声源 ${params.r0Meters} m），" +
-            "接收距离 ${params.rMeters} m。" + if (params.barrierOn) {
+        val description = when {
+            usesMeasuredBaseline && !usesDistanceModel -> "同一接收点的 LAeq 基线。"
+            usesMeasuredBaseline -> "实测基线 LAeq 的原测距 ${params.r0Meters} m，目标测距 ${params.rMeters} m。"
+            else -> "自由声场点声源。参考声级 ${db(params.l0Db)} dB（距声源 ${params.r0Meters} m），接收距离 ${params.rMeters} m。"
+        }
+        description + if (params.barrierOn) {
             "屏障开启，插入损失设定为 ${db(params.insertionLossDb)} dB。"
         } else "屏障关闭。"
     }
     return AiExperimentSummary(ref, pollutionType, beforeValue, afterValue, reduction,
         unit.takeIf { it in setOf("dB", "dB(A)", "lx", "m/s²", "℃", "V/m", "A/m", "μT", "W/m²") }.orEmpty(),
-        conditions)
+        conditions, usesMeasuredBaseline)
 }
 
 internal fun experimentFacts(summary: AiExperimentSummary): String {
     fun reading(value: Double) = "${formatAiNumber(value, summary.unit)} ${summary.unit}".trimEnd()
     return buildString {
-        appendLine("${summary.ref} · ${summary.factor.labelZh} · 教学模拟")
-        append("治理前 ${reading(summary.before)}，治理后 ${reading(summary.after)}，前值减后值 ${reading(summary.reduction)}。")
+        appendLine("${summary.ref} · ${summary.factor.labelZh} · ${if (summary.measuredBaseline) "实测基线与模型预测" else "教学模拟"}")
+        if (summary.measuredBaseline) {
+            append("基线实测 ${reading(summary.before)}，模型预测 ${reading(summary.after)}，预测降幅 ${formatAiNumber(summary.reduction, "dB")} dB。")
+        } else {
+            append("治理前 ${reading(summary.before)}，治理后 ${reading(summary.after)}，前值减后值 ${reading(summary.reduction)}。")
+        }
         summary.conditions?.let { appendLine(); append(it) }
     }
 }

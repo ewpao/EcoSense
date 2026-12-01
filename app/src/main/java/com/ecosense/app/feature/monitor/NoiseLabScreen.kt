@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,9 +39,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.MonitoringPoint
+import com.ecosense.app.core.model.MonitoringRecord
 import com.ecosense.app.core.physics.NoiseControlModel
 import com.ecosense.app.core.physics.NoiseControlModel.NoiseControlParams
 import com.ecosense.app.core.physics.NoiseControlModel.NoiseControlResult
@@ -56,105 +53,96 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun NoiseLabCard(
-    viewModel: NoiseLabViewModel,
+internal fun MonitorExperimentCard(
+    unifiedNoise: Boolean,
     point: MonitoringPoint?,
     openRequested: Boolean,
     onOpened: () -> Unit,
-    onReview: (String) -> Unit
+    historyContent: @Composable () -> Unit
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = EcoSenseTheme.colors
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(openRequested) {
-        if (openRequested) {
+    LaunchedEffect(openRequested, unifiedNoise) {
+        if (openRequested && unifiedNoise) {
             expanded = true
             requester.bringIntoView()
             onOpened()
         }
     }
-    val savedId = state.savedExperimentId.takeIf { state.savedPointId == point?.id }
 
-    LabCard(Modifier.testTag("noise_lab_card")) {
+    val tag = if (unifiedNoise) "noise_lab" else "monitor_experiment"
+    LabCard(Modifier.testTag("${tag}_card")) {
         Row(Modifier.fillMaxWidth().bringIntoViewRequester(requester), horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("噪声治理实验", style = EcoSenseTypography.stationCapsule, color = colors.text)
-                Text("教学模拟 · ${point?.name ?: "未归属地点"}",
+                Text(if (unifiedNoise) "噪声治理实验" else "实验与记录对比",
+                    style = EcoSenseTypography.stationCapsule, color = colors.text)
+                Text(point?.name ?: "未归属地点",
                     style = EcoSenseTypography.labelXs, color = colors.muted)
             }
             GlassDialogButton(if (expanded) "收起" else "展开", { expanded = !expanded },
-                modifier = Modifier.testTag("noise_lab_expand"))
+                modifier = Modifier.testTag("${tag}_expand"))
         }
         if (expanded) {
             HorizontalDivider(color = colors.divider)
-            val params = state.parameters
-            Text("实验参数", style = EcoSenseTypography.stationCapsule, color = colors.text)
-            LabSlider("参考声级（1 m）", "dB", params.l0Db, 60..110, "lab_l0", !state.saving) {
-                viewModel.setParameters(params.copy(l0Db = it))
-            }
-            LabSlider("接收距离", "m", params.rMeters, 2..50, "lab_distance", !state.saving) {
-                viewModel.setParameters(params.copy(rMeters = it))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("隔声屏障", style = EcoSenseTypography.bodyMedium, color = colors.text)
-                Switch(params.barrierOn, { viewModel.setParameters(params.copy(barrierOn = it)) },
-                    enabled = !state.saving, modifier = Modifier.testTag("lab_barrier"))
-            }
-            LabSlider("屏障插入损失", "dB", params.insertionLossDb, 0..20, "lab_loss",
-                params.barrierOn && !state.saving) {
-                viewModel.setParameters(params.copy(insertionLossDb = it))
-            }
-            GlassDialogButton("恢复默认", viewModel::reset, enabled = !state.saving,
-                modifier = Modifier.testTag("lab_reset"))
-
-            HorizontalDivider(color = colors.divider)
-            LabMetrics(state.result.lpBeforeDb, state.result.lpAfterDb, state.result.reductionDb, "dB")
-            LabVisuals(params, state.result, showScene = true)
-            Text(state.result.assumptionsNote, style = EcoSenseTypography.labelXs, color = colors.muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val saveLabel = when {
-                    state.saving -> "保存中…"
-                    savedId != null -> "已保存"
-                    else -> "保存实验"
-                }
-                GlassDialogButton(saveLabel, { viewModel.save(point?.id) }, enabled = !state.saving && savedId == null,
-                    primary = savedId == null, modifier = Modifier.testTag("lab_save"))
-                savedId?.let { id ->
-                    GlassDialogButton("查看实验分析", { onReview(id) }, primary = true,
-                        modifier = Modifier.testTag("lab_review"))
-                }
-            }
-            state.error?.let { Text(it, style = EcoSenseTypography.labelXs, color = colors.alert) }
+            historyContent()
         }
     }
 }
 
 @Composable
-internal fun NoiseExperimentEvaluationCard(experiment: Experiment) {
+internal fun NoiseExperimentEvaluationCard(
+    experiment: Experiment,
+    loadRecord: suspend (String) -> MonitoringRecord?,
+    onContinue: ((Experiment) -> Unit)?
+) {
     val colors = EcoSenseTheme.colors
     val params = remember(experiment) { experiment.noiseLabParameters() }
-    val result = remember(params) { params?.let(NoiseControlModel::evaluate) }
+    val result = remember(params, experiment.modelName, experiment.usesDistanceModel) {
+        params?.let { if (experiment.usesMeasuredBaseline) estimateNoiseFromRecord(it, experiment.usesDistanceModel)
+            else NoiseControlModel.evaluate(it) }
+    }
     val change = experiment.beforeValue - experiment.afterValue
+    var verification by remember(experiment) { mutableStateOf<NoiseVerification?>(null) }
+    LaunchedEffect(experiment) {
+        val baseline = experiment.baselineRecordId ?: return@LaunchedEffect
+        val retest = experiment.retestRecordId ?: return@LaunchedEffect
+        verification = try {
+            experiment.noiseVerification(loadRecord(baseline)?.noiseContext(), loadRecord(retest)?.noiseContext())
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            null
+        }
+    }
     LabCard(Modifier.testTag("experiment_evaluation_card")) {
         Text("实验评价", style = EcoSenseTypography.stationCapsule, color = colors.text)
-        Text("${experiment.title} · 教学模拟", style = EcoSenseTypography.labelXs, color = colors.muted)
+        Text("${experiment.title} · ${if (experiment.usesMeasuredBaseline) "实测基线" else "教学预设"}",
+            style = EcoSenseTypography.labelXs, color = colors.muted)
         Text(experiment.evaluationOutcome(), Modifier.testTag("experiment_evaluation_outcome"),
             style = EcoSenseTypography.bodyMedium, color = colors.text)
-        if (params != null && result != null) {
+        if (!experiment.usesMeasuredBaseline && params != null && result != null) {
             Text(noiseExperimentExplanation(params, result), style = EcoSenseTypography.bodyMedium, color = colors.muted)
         }
-        LabMetrics(experiment.beforeValue, experiment.afterValue, change, experiment.unit)
-        if (params != null && result != null) {
-            LabVisuals(params, result, showScene = false)
+        LabMetrics(experiment.beforeValue, experiment.afterValue, change, experiment.unit, experiment.usesMeasuredBaseline)
+        if (params != null && result != null && result.curve.isNotEmpty()) {
+            LabVisuals(params, result, showScene = false, measured = experiment.usesMeasuredBaseline)
         }
         if (experiment.assumptionsNote.isNotBlank()) {
             Text(experiment.assumptionsNote, style = EcoSenseTypography.labelXs, color = colors.muted)
+        }
+        verification?.let { NoiseVerificationDetails(it) }
+        if (experiment.usesMeasuredBaseline && experiment.baselineRecordId == null) {
+            Text("原始基线记录已不可用。", color = colors.muted, style = EcoSenseTypography.labelXs)
+        } else if (experiment.usesMeasuredBaseline && experiment.retestRecordId == null) {
+            Text("尚未关联复测记录。", color = colors.muted, style = EcoSenseTypography.labelXs)
+        }
+        if (experiment.usesMeasuredBaseline && onContinue != null) {
+            GlassDialogButton("打开治理工作台", { onContinue(experiment) }, modifier = Modifier.testTag("lab_continue"))
         }
         Text("现场达标评价需依据实测数据和适用标准。", style = EcoSenseTypography.labelXs, color = colors.muted)
 
@@ -180,7 +168,7 @@ private fun LabCard(modifier: Modifier = Modifier, content: @Composable ColumnSc
 }
 
 @Composable
-private fun LabSlider(
+internal fun LabSlider(
     label: String, unit: String, value: Double, range: IntRange, tag: String, enabled: Boolean,
     onChange: (Double) -> Unit
 ) {
@@ -198,12 +186,15 @@ private fun LabSlider(
 }
 
 @Composable
-private fun LabVisuals(params: NoiseControlParams, result: NoiseControlResult, showScene: Boolean) {
+internal fun LabVisuals(
+    params: NoiseControlParams, result: NoiseControlResult, showScene: Boolean, measured: Boolean = false
+) {
     val colors = EcoSenseTheme.colors
     val accent = if (colors.isDark) Color(0xff62dac4) else Color(0xff007d70)
     Text("距离与声级", style = EcoSenseTypography.stationCapsule, color = colors.text)
-    Text("实线 · 治理前    虚线 · 治理后", style = EcoSenseTypography.labelXs, color = colors.muted)
-    LabCurve(params, result, colors.chartStroke, accent)
+    Text(if (measured) "实线 · 基线外推    虚线 · 方案预测" else "实线 · 治理前    虚线 · 治理后",
+        style = EcoSenseTypography.labelXs, color = colors.muted)
+    LabCurve(params, result, colors.chartStroke, accent, if (measured) "dB(A)" else "dB")
     if (showScene) {
         Text("声场示意", style = EcoSenseTypography.stationCapsule, color = colors.text)
         LabScene(params, result, accent)
@@ -213,14 +204,16 @@ private fun LabVisuals(params: NoiseControlParams, result: NoiseControlResult, s
 }
 
 @Composable
-private fun LabMetrics(before: Double, after: Double, reduction: Double, unit: String) {
+internal fun LabMetrics(before: Double, after: Double, reduction: Double, unit: String, measured: Boolean = false) {
     val colors = EcoSenseTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Triple("治理前", before, "before"), Triple("治理后", after, "after"),
-            Triple("降低量", reduction, "reduction")).forEach { (label, value, key) ->
+        listOf(Triple(if (measured) "实测基线" else "治理前", before, "before"),
+            Triple(if (measured) "预测复测" else "治理后", after, "after"),
+            Triple(if (measured) "预测降低量" else "降低量", reduction, "reduction")).forEach { (label, value, key) ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(label, style = EcoSenseTypography.labelXs, color = colors.muted)
-                Text("${number(value)} $unit", style = EcoSenseTypography.bodyMedium, color = colors.text,
+                Text("${number(value)} ${if (key == "reduction" && measured) "dB" else unit}",
+                    style = EcoSenseTypography.bodyMedium, color = colors.text,
                     modifier = Modifier.testTag("lab_$key"))
             }
         }
@@ -228,21 +221,23 @@ private fun LabMetrics(before: Double, after: Double, reduction: Double, unit: S
 }
 
 @Composable
-private fun LabCurve(params: NoiseControlParams, result: NoiseControlResult, before: Color, after: Color) {
+private fun LabCurve(params: NoiseControlParams, result: NoiseControlResult, before: Color, after: Color, unit: String) {
     val colors = EcoSenseTheme.colors
     val low = floor(result.curve.minOf { it.lpAfterDb } / 10) * 10
-    val high = ceil(result.curve.maxOf { it.lpBeforeDb } / 10) * 10
+    val high = (ceil(result.curve.maxOf { it.lpBeforeDb } / 10) * 10).coerceAtLeast(low + 10)
+    val firstDistance = result.curve.first().distanceM
+    val lastDistance = result.curve.last().distanceM
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.height(136.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text("${high.roundToInt()} dB", color = colors.muted, style = EcoSenseTypography.labelXs)
-            Text("${low.roundToInt()} dB", color = colors.muted, style = EcoSenseTypography.labelXs)
+            Text("${high.roundToInt()} $unit", color = colors.muted, style = EcoSenseTypography.labelXs)
+            Text("${low.roundToInt()} $unit", color = colors.muted, style = EcoSenseTypography.labelXs)
         }
         Column(Modifier.weight(1f)) {
             Canvas(Modifier.fillMaxWidth().height(136.dp).testTag("lab_curve")) {
                 val inset = 6.dp.toPx()
                 val w = (size.width - inset * 2).coerceAtLeast(1f)
                 val h = size.height - inset * 2
-                fun x(distance: Double) = inset + w * ((distance - 2) / 48).toFloat()
+                fun x(distance: Double) = inset + w * ((distance - firstDistance) / (lastDistance - firstDistance)).toFloat()
                 fun y(level: Double) = inset + h * ((high - level) / (high - low)).toFloat()
                 repeat(4) { row ->
                     val gridY = inset + h * row / 3
@@ -265,12 +260,13 @@ private fun LabCurve(params: NoiseControlParams, result: NoiseControlResult, bef
                 drawPath(beforePath, before, style = Stroke(1.8.dp.toPx()))
                 drawPath(afterPath, after, style = Stroke(1.8.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
-                drawCircle(before, 3.dp.toPx(), Offset(marker, y(result.lpBeforeDb)))
+                val atReceiver = result.lpAfterDb + if (params.barrierOn) params.insertionLossDb else 0.0
+                drawCircle(before, 3.dp.toPx(), Offset(marker, y(atReceiver)))
                 drawCircle(after, 2.5.dp.toPx(), Offset(marker, y(result.lpAfterDb)))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("2 m", color = colors.muted, style = EcoSenseTypography.labelXs)
-                Text("50 m", color = colors.muted, style = EcoSenseTypography.labelXs)
+                Text("${firstDistance.roundToInt()} m", color = colors.muted, style = EcoSenseTypography.labelXs)
+                Text("${lastDistance.roundToInt()} m", color = colors.muted, style = EcoSenseTypography.labelXs)
             }
         }
     }

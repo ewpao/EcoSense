@@ -36,7 +36,7 @@ internal class MonitoringAiRecordSource(private val repository: MonitoringReposi
                 measurement != null && measurement.unit in aiUnits &&
                 (measurement.metricSubType.isEmpty() || measurement.metricSubType in aiMetrics)
             ) {
-                repository.evaluateMeasurement(measurement, point)
+                repository.evaluateMeasurement(measurement, point, record.session)
             } else EvaluationResult(
                 status = EvaluationStatus.UNABLE_TO_EVALUATE,
                 reason = "记录缺少可识别的汇总指标或单位。"

@@ -53,7 +53,7 @@ internal fun EcoSenseShell(
     onSelectSite: (MonitoringPoint) -> Unit,
     onSelectFactor: (PollutionType) -> Unit,
     isManagingLocations: Boolean,
-    onSaveLocation: (id: String?, name: String, noiseZone: String, onSaved: () -> Unit) -> Unit,
+    onSaveLocation: (id: String?, name: String, noiseZone: String, lightZone: String, onSaved: () -> Unit) -> Unit,
     onDeleteLocation: (String) -> Unit,
     onSetLocationZone: (String, String) -> Unit,
     onAddRecord: (String) -> Unit,

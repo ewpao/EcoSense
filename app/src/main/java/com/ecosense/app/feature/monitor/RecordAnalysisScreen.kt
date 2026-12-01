@@ -21,8 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -35,13 +37,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ecosense.app.core.model.Measurement
+import com.ecosense.app.core.data.repository.EvaluationResult
 import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.MonitoringRecord
 import com.ecosense.app.core.model.MonitoringSession
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.core.model.displayTitle
+import com.ecosense.app.core.model.conditionLines
 import com.ecosense.app.core.model.formatRecordTime
 import com.ecosense.app.core.model.sourceLabel
+import com.ecosense.app.core.model.validSampleRows
 import com.ecosense.app.feature.advisor.AdvisorReferences
 import com.ecosense.app.feature.advisor.AnalysisNoteState
 import com.ecosense.app.feature.advisor.ReferenceLibrary
@@ -53,6 +58,8 @@ import com.ecosense.app.ui.theme.glassCard
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
+internal const val RECORD_PAGE_SIZE = 30
+
 @Composable
 internal fun RecordAnalysisScreen(
     pointLabel: String?,
@@ -63,6 +70,7 @@ internal fun RecordAnalysisScreen(
     onSelect: (MonitoringSession) -> Unit,
     onAskAi: (String) -> Unit,
     loadRecord: suspend (String) -> MonitoringRecord?,
+    loadEvaluation: suspend (MonitoringRecord) -> EvaluationResult? = { null },
     reportState: AnalysisNoteState? = null,
     references: ReferenceLibrary = ReferenceLibrary(),
     onReference: (String) -> Unit = {},
@@ -72,11 +80,14 @@ internal fun RecordAnalysisScreen(
     showExperimentAnalysis: Boolean = false,
     selectedExperimentId: String? = null,
     onChangeAnalysisMode: (Boolean) -> Unit = {},
-    onSelectExperiment: (String) -> Unit = {}
+    onSelectExperiment: (String) -> Unit = {},
+    onContinueExperiment: ((Experiment) -> Unit)? = null
 ) {
     val colors = EcoSenseTheme.colors
     val selected = sessions.firstOrNull { it.id == selectedId } ?: sessions.firstOrNull()
+    var visibleLimit by rememberSaveable(pointLabel, factor) { mutableIntStateOf(RECORD_PAGE_SIZE) }
     var record by remember(selected?.id) { mutableStateOf<MonitoringRecord?>(null) }
+    var evaluation by remember(selected?.id) { mutableStateOf<EvaluationResult?>(null) }
     var loadFailed by remember(selected?.id) { mutableStateOf(false) }
     val scroll = key(showExperimentAnalysis) { rememberScrollState() }
     LaunchedEffect(selected?.id, reportState?.running, showExperimentAnalysis) {
@@ -94,6 +105,12 @@ internal fun RecordAnalysisScreen(
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             loadFailed = true
+        }
+        if (!loadFailed) evaluation = try {
+            record?.let { loadEvaluation(it) }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            null
         }
     }
 
@@ -121,7 +138,7 @@ internal fun RecordAnalysisScreen(
             }
         }
         if (showExperimentAnalysis) {
-            ExperimentAnalysis(experiments, selectedExperimentId, onSelectExperiment)
+            ExperimentAnalysis(experiments, selectedExperimentId, onSelectExperiment, loadRecord, onContinueExperiment)
             return@Column
         }
         if (selected == null) {
@@ -132,26 +149,16 @@ internal fun RecordAnalysisScreen(
             )
             return@Column
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            sessions.forEach { session ->
-                Text(
-                    session.displayTitle(),
-                    Modifier.widthIn(max = 200.dp)
-                        .glassCard(selected = selected.id == session.id, cornerRadius = EcoSenseRadii.Pill)
-                        .clickable(role = Role.Button) { onSelect(session) }
-                        .testTag("analysis_select_${session.id}").padding(horizontal = 13.dp, vertical = 9.dp),
-                    style = EcoSenseTypography.bodyMedium, color = colors.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
+        val firstPage = sessions.take(visibleLimit)
+        val visible = if (firstPage.none { it.id == selected.id }) firstPage + selected else firstPage
+        RecordSelectionStrip(visible, selected.id, "analysis_select", onSelect)
+        if (visibleLimit < sessions.size) {
+            GlassDialogButton("加载更多记录", { visibleLimit += RECORD_PAGE_SIZE })
         }
         when {
             loadFailed -> Text("读取这条记录失败", color = colors.muted, style = EcoSenseTypography.bodyMedium)
             record != null -> {
-                AnalysisContents(requireNotNull(record), reportState?.running == true) { onAskAi(selected.id) }
+                AnalysisContents(requireNotNull(record), evaluation, reportState?.running == true) { onAskAi(selected.id) }
                 if (reportState != null && (reportState.note != null || reportState.running || reportState.error != null)) {
                     AnalysisReportCard(reportState, references, onReference, onStopReport)
                 }
@@ -162,7 +169,34 @@ internal fun RecordAnalysisScreen(
 }
 
 @Composable
-private fun ExperimentAnalysis(experiments: List<Experiment>, selectedId: String?, onSelect: (String) -> Unit) {
+internal fun RecordSelectionStrip(
+    sessions: List<MonitoringSession>,
+    selectedId: String,
+    tagPrefix: String,
+    onSelect: (MonitoringSession) -> Unit
+) {
+    val colors = EcoSenseTheme.colors
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        sessions.forEach { session ->
+            Text(session.displayTitle(),
+                Modifier.widthIn(max = 200.dp)
+                    .glassCard(selected = selectedId == session.id, cornerRadius = EcoSenseRadii.Pill)
+                    .clickable(role = Role.Button) { onSelect(session) }
+                    .testTag("${tagPrefix}_${session.id}").padding(horizontal = 13.dp, vertical = 9.dp),
+                style = EcoSenseTypography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ExperimentAnalysis(
+    experiments: List<Experiment>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+    loadRecord: suspend (String) -> MonitoringRecord?,
+    onContinue: ((Experiment) -> Unit)?
+) {
     val colors = EcoSenseTheme.colors
     val selected = if (selectedId == null) experiments.firstOrNull() else experiments.firstOrNull { it.id == selectedId }
     if (experiments.isNotEmpty()) {
@@ -184,7 +218,7 @@ private fun ExperimentAnalysis(experiments: List<Experiment>, selectedId: String
         }
     }
     if (selected != null) {
-        NoiseExperimentEvaluationCard(selected)
+        NoiseExperimentEvaluationCard(selected, loadRecord, onContinue)
     } else {
         Text(
             if (experiments.isEmpty()) "正在读取已保存的实验…" else "请选择一项已保存的实验。",
@@ -195,10 +229,11 @@ private fun ExperimentAnalysis(experiments: List<Experiment>, selectedId: String
 }
 
 @Composable
-private fun AnalysisContents(record: MonitoringRecord, busy: Boolean, onAskAi: () -> Unit) {
+private fun AnalysisContents(record: MonitoringRecord, evaluation: EvaluationResult?, busy: Boolean, onAskAi: () -> Unit) {
     val colors = EcoSenseTheme.colors
     val session = record.session
-    val rows = remember(record) { record.rows }
+    val rows = remember(record) { record.validSampleRows() }
+    val conditions = remember(record) { record.conditionLines().drop(1) }
     Column(
         Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.ControlCard).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -210,7 +245,7 @@ private fun AnalysisContents(record: MonitoringRecord, busy: Boolean, onAskAi: (
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AnalysisStat("最小值", session.minValue, Modifier.weight(1f))
             AnalysisStat("最大值", session.maxValue, Modifier.weight(1f))
-            AnalysisStat("均值", session.avgValue, Modifier.weight(1f))
+            AnalysisStat("算术均值", session.avgValue, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             session.leqValue?.let { AnalysisStat("等效声级", it, Modifier.weight(1f)) }
@@ -221,8 +256,24 @@ private fun AnalysisContents(record: MonitoringRecord, busy: Boolean, onAskAi: (
             }
             Column(Modifier.weight(1f)) {
                 Text("评价", style = EcoSenseTypography.labelXs, color = colors.muted)
-                Text(session.evaluationStatus.labelZh, style = EcoSenseTypography.bodyMedium, color = colors.text)
+                Text((evaluation?.status ?: session.evaluationStatus).labelZh,
+                    style = EcoSenseTypography.bodyMedium, color = colors.text)
             }
+        }
+        session.dominantFreqHz?.let { peak ->
+            Text("主频 ${formatReading(peak)} Hz" +
+                (session.sampleRateHz?.let { " · 实测采样率约 $it Hz" } ?: ""),
+                style = EcoSenseTypography.bodyMedium, color = colors.text, modifier = Modifier.testTag("analysis_dominant_frequency"))
+        }
+        if (conditions.isNotEmpty()) {
+            Text(conditions.joinToString("\n"), style = EcoSenseTypography.labelXs, color = colors.muted)
+        }
+        if (session.pollutionType == PollutionType.VIBRATION && session.dominantFreqHz == null &&
+            session.notes.startsWith("离线采集会话汇总 ·")) {
+            Text(session.notes.substringAfter(" · "), style = EcoSenseTypography.labelXs, color = colors.muted)
+        }
+        evaluation?.reason?.let {
+            Text(it, style = EcoSenseTypography.labelXs, color = colors.muted, modifier = Modifier.testTag("analysis_evaluation_reason"))
         }
         session.standardId?.let { Text(it, style = EcoSenseTypography.labelXs, color = colors.muted) }
         GlassDialogButton("用 AI 解读", onAskAi, enabled = !busy, modifier = Modifier.testTag("analysis_ask_ai"))
@@ -273,7 +324,7 @@ private fun AnalysisReportCard(
 }
 
 @Composable
-private fun AnalysisStat(label: String, value: Double, modifier: Modifier) {
+internal fun AnalysisStat(label: String, value: Double, modifier: Modifier) {
     val colors = EcoSenseTheme.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = EcoSenseTypography.labelXs, color = colors.muted)
@@ -330,7 +381,9 @@ private fun RecordTrend(rows: List<Measurement>, hasTimestamps: Boolean) {
     }
 }
 
-private fun formatReading(value: Double): String = when {
+internal fun formatReading(value: Double): String = when {
+    !value.isFinite() -> "—"
+    value == 0.0 -> "0"
     value != 0.0 && (kotlin.math.abs(value) < 0.001 || kotlin.math.abs(value) >= 1_000_000) ->
         String.format(Locale.US, "%.2e", value)
     else -> String.format(Locale.US, "%.3f", value).trimEnd('0').trimEnd('.').ifEmpty { "0" }

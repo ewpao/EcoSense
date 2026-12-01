@@ -13,5 +13,7 @@ data class Experiment(
     val assumptionsNote: String,
     val createdAt: Long,
     val parameters: List<ExperimentParameter> = emptyList(),
-    val pointId: String? = null
+    val pointId: String? = null,
+    val baselineRecordId: String? = null,
+    val retestRecordId: String? = null
 )

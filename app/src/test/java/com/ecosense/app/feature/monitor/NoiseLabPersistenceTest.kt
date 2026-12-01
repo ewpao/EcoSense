@@ -12,7 +12,8 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -43,13 +44,14 @@ class NoiseLabPersistenceTest {
             val writer = open()
             val vm = NoiseLabViewModel(ExperimentRepository(writer, writer.experimentDao(), context))
             try {
+                vm.useTeaching(null)
                 vm.setParameters(params)
                 vm.save()
                 vm.save()
                 val stored = withTimeout(10_000) { vm.state.first { (it.saved && !it.saving) || it.error != null } }
                 assertThat(stored.saved).isTrue()
             } finally {
-                vm.viewModelScope.cancel()
+                vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
                 writer.close()
             }
             val reader = open()

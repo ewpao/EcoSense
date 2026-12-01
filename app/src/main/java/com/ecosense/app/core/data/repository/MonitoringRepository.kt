@@ -18,6 +18,7 @@ import com.ecosense.app.core.model.MonitoringPoint
 import com.ecosense.app.core.model.MonitoringRecord
 import com.ecosense.app.core.model.MonitoringSession
 import com.ecosense.app.core.model.PollutionType
+import com.ecosense.app.core.model.savedLightZone
 import com.ecosense.app.core.model.StandardRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -27,7 +28,8 @@ data class SessionFilter(
     val source: DataSource? = null,
     val pointId: String? = null,
     val fromMs: Long? = null,
-    val toMs: Long? = null
+    val toMs: Long? = null,
+    val unassignedOnly: Boolean = false
 )
 
 class MonitoringRepository(
@@ -90,13 +92,15 @@ class MonitoringRepository(
             source = filter.source,
             pointId = filter.pointId,
             fromMs = filter.fromMs,
-            toMs = filter.toMs
+            toMs = filter.toMs,
+            unassignedOnly = filter.unassignedOnly
         ).map { list -> list.map { it.toDomain() } }
 
     suspend fun getPagedSessions(
         filter: SessionFilter = SessionFilter(),
         limit: Int,
-        offset: Int
+        offset: Int,
+        excludeSimulation: Boolean = false
     ): List<MonitoringSession> {
         ensureSeeded()
         return sessionDao.getPagedFiltered(
@@ -106,7 +110,9 @@ class MonitoringRepository(
             fromMs = filter.fromMs,
             toMs = filter.toMs,
             limit = limit,
-            offset = offset
+            offset = offset,
+            unassignedOnly = filter.unassignedOnly,
+            excludeSimulation = excludeSimulation
         ).map { it.toDomain() }
     }
 
@@ -210,9 +216,11 @@ class MonitoringRepository(
 
     suspend fun evaluateMeasurement(
         measurement: Measurement,
-        point: MonitoringPoint?
+        point: MonitoringPoint?,
+        session: MonitoringSession? = null
     ): EvaluationResult {
         val rules = getStandards(measurement.type)
-        return standardsEvaluator.evaluate(measurement, point, rules)
+        return standardsEvaluator.evaluate(measurement, point, rules,
+            session?.savedLightZone() ?: point?.lightZoneCode)
     }
 }

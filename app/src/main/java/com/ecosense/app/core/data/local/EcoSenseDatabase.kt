@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
         StandardEntity::class,
         KnowledgeEntryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -69,6 +69,15 @@ abstract class EcoSenseDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (column in listOf("baselineRecordId", "retestRecordId")) {
+                    db.execSQL("ALTER TABLE experiments ADD COLUMN $column TEXT REFERENCES monitoring_sessions(id) ON DELETE SET NULL")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_experiments_$column ON experiments($column)")
+                }
+            }
+        }
+
         fun getInstance(context: Context, appScope: CoroutineScope): EcoSenseDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: buildDatabase(context.applicationContext, appScope).also {
@@ -86,7 +95,7 @@ abstract class EcoSenseDatabase : RoomDatabase() {
                 EcoSenseDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

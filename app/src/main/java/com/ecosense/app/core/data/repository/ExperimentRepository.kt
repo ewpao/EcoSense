@@ -8,6 +8,7 @@ import com.ecosense.app.core.data.local.entity.ExperimentEntity
 import com.ecosense.app.core.data.local.entity.ExperimentParameterEntity
 import com.ecosense.app.core.data.seed.InitialSeedData
 import com.ecosense.app.core.model.Experiment
+import com.ecosense.app.core.model.DataSource
 import com.ecosense.app.core.model.PollutionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -68,6 +69,19 @@ class ExperimentRepository(
     }
 
     suspend fun renameExperiment(id: String, title: String): Boolean = experimentDao.rename(id, title) > 0
+
+    suspend fun linkRetest(experimentId: String, baselineId: String, retestId: String?): Boolean = database.withTransaction {
+        val plan = experimentDao.getWithParamsById(experimentId)?.experiment ?: return@withTransaction false
+        val sessions = database.monitoringSessionDao()
+        val baseline = sessions.getById(baselineId) ?: return@withTransaction false
+        if (baseline.pointId != plan.pointId || baseline.pollutionType != plan.pollutionType) return@withTransaction false
+        if (retestId != null) {
+            val retest = sessions.getById(retestId) ?: return@withTransaction false
+            if (retest.id == baselineId || retest.pointId != baseline.pointId || retest.pollutionType != baseline.pollutionType ||
+                retest.unit != baseline.unit || retest.source == DataSource.SIMULATION) return@withTransaction false
+        }
+        experimentDao.updateRetest(experimentId, baselineId, retestId) == 1
+    }
 
     suspend fun deleteExperiments(ids: Set<String>): Int = database.withTransaction {
         ids.chunked(500).sumOf { experimentDao.deleteByIds(it) }

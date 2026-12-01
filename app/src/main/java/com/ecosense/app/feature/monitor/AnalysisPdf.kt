@@ -51,23 +51,31 @@ internal object AnalysisPdf {
     }
 
     fun writeExperiment(
-        context: Context, output: OutputStream, experiment: Experiment, generatedAt: Long, location: String? = null
+        context: Context, output: OutputStream, experiment: Experiment, generatedAt: Long, location: String? = null,
+        verification: NoiseVerification? = null
     ) {
         writeReport(context, output, "EcoSense 物理性污染实验报告", experiment.title) { pages ->
             pages.cover(experiment.title, "生成于 ${date(generatedAt)}", heading = "物理性污染实验报告")
             pages.section("实验概况")
-            pages.paragraph("地点  ${location ?: "未归属地点"}    ·    因子  ${experiment.pollutionType.labelZh}    ·    来源  教学模拟")
+            val measured = experiment.usesMeasuredBaseline
+            val source = if (measured) "实测基线与模型预测" else "教学模拟"
+            pages.paragraph("地点  ${location ?: "未归属地点"}    ·    因子  ${experiment.pollutionType.labelZh}    ·    来源  $source")
             pages.paragraph("模型  ${experiment.modelName}")
             pages.paragraph("保存于  ${date(experiment.createdAt)}")
             experiment.summaryText.takeIf(String::isNotBlank)?.let { pages.paragraph(it) }
             val reduction = experiment.beforeValue - experiment.afterValue
-            pages.stats(listOf("治理前" to experiment.beforeValue, "治理后" to experiment.afterValue,
+            if (measured) {
+                pages.stats(listOf("实测基线" to experiment.beforeValue, "预测复测" to experiment.afterValue), experiment.unit)
+                pages.paragraph("预测降幅  ${formatReading(reduction)} dB")
+            } else pages.stats(listOf("治理前" to experiment.beforeValue, "治理后" to experiment.afterValue,
                 "前值减后值" to reduction), experiment.unit)
             pages.section("实验评价")
             pages.paragraph(experiment.evaluationOutcome(), emphasis = true)
             val parameters = experiment.noiseLabParameters()
-            val result = parameters?.let(NoiseControlModel::evaluate)
-            if (parameters != null && result != null) {
+            val result = parameters?.let {
+                if (measured) estimateNoiseFromRecord(it, experiment.usesDistanceModel) else NoiseControlModel.evaluate(it)
+            }
+            if (!measured && parameters != null && result != null) {
                 pages.paragraph(noiseExperimentExplanation(parameters, result))
             }
             experiment.assumptionsNote.takeIf(String::isNotBlank)?.let { pages.paragraph(it, muted = true) }
@@ -85,6 +93,17 @@ internal object AnalysisPdf {
                     comparison = result.curve.map { it.lpAfterDb },
                     axisLabels = "${result.curve.first().distanceM.toInt()} m" to "${result.curve.last().distanceM.toInt()} m"
                 )
+            }
+            if (verification != null) {
+                pages.section("复测验证")
+                pages.paragraph("治理前记录  ${verification.before.session.displayTitle()} · LAeq ${formatReading(verification.before.leq)} dB(A)")
+                pages.paragraph("治理后记录  ${verification.after.session.displayTitle()} · LAeq ${formatReading(verification.after.leq)} dB(A)")
+                pages.stats(listOf("预测降幅" to verification.predictedReduction, "实测降幅" to verification.measuredReduction,
+                    "实测值减预测值" to verification.measuredMinusPrediction), "dB")
+                verification.warnings.forEach { pages.paragraph(it, muted = true) }
+            } else if (measured) {
+                pages.paragraph(if (experiment.baselineRecordId == null) "原始基线记录已不可用。" else "尚无可用的关联复测记录。",
+                    muted = true)
             }
         }
     }

@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ecosense.app.core.model.DayPeriod
+import com.ecosense.app.core.model.LIGHT_ZONE_LABELS
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
@@ -43,6 +44,7 @@ fun ManualInputSheet(
     initialType: PollutionType,
     initialDayPeriod: DayPeriod,
     isSubmitting: Boolean = false,
+    lightZone: String? = null,
     onDismiss: () -> Unit,
     onImport: (PollutionType, String, String, String) -> Unit,
     onAiImport: (PollutionType, String, String, String) -> Unit,
@@ -57,7 +59,9 @@ fun ManualInputSheet(
         isIndoor: Boolean?,
         season: String?,
         isVerticalWindowPlane: Boolean?,
-        title: String
+        title: String,
+        instrument: String,
+        measurementSetup: String
     ) -> Unit
 ) {
     if (!isOpen) return
@@ -66,11 +70,20 @@ fun ManualInputSheet(
     var selectedType by remember(isOpen, initialType) { mutableStateOf(initialType) }
     var valueText by remember(isOpen) { mutableStateOf("") }
     var recordTitle by remember(isOpen) { mutableStateOf("") }
-    var selectedDayPeriod by remember(isOpen, initialDayPeriod) { mutableStateOf(initialDayPeriod) }
+    var selectedDayPeriod by remember(isOpen, initialDayPeriod) {
+        mutableStateOf(if (initialType == PollutionType.LIGHT && initialDayPeriod !in lightPeriods)
+            DayPeriod.UNSPECIFIED else initialDayPeriod)
+    }
     var calibrated by remember(isOpen) { mutableStateOf(true) }
-    var isVerticalWindow by remember(isOpen) { mutableStateOf(true) }
+    var isVerticalWindow by remember(isOpen) { mutableStateOf(false) }
     var isIndoor by remember(isOpen) { mutableStateOf(true) }
-    var season by remember(isOpen) { mutableStateOf("SUMMER") }
+    var season by remember(isOpen) { mutableStateOf<String?>(null) }
+    var wbgt by remember(isOpen) { mutableStateOf(false) }
+    var calibratedExternal by remember(selectedType, wbgt) { mutableStateOf(false) }
+    var workload by remember(isOpen) { mutableStateOf<String?>(null) }
+    var contact by remember(isOpen) { mutableStateOf<Int?>(null) }
+    var instrument by remember(isOpen) { mutableStateOf("") }
+    var measurementSetup by remember(isOpen) { mutableStateOf("") }
     var emfMetric by remember(isOpen) { mutableStateOf("EMF_E") }
     var emfFreqText by remember(isOpen) { mutableStateOf("50") }
     var validationError by remember(isOpen) { mutableStateOf<String?>(null) }
@@ -81,7 +94,11 @@ fun ManualInputSheet(
         PollutionType.NOISE -> "dB(A)" to "LAeq"
         PollutionType.LIGHT -> "lx" to if (isVerticalWindow) "ILLUMINANCE_V" else "ILLUMINANCE_H"
         PollutionType.VIBRATION -> "dB" to "VLZ"
-        PollutionType.THERMAL -> "℃" to "AMBIENT_TEMP_INDOOR"
+        PollutionType.THERMAL -> "℃" to when {
+            wbgt -> "WBGT"
+            isIndoor -> "AMBIENT_TEMP_INDOOR"
+            else -> "AMBIENT_TEMP"
+        }
         PollutionType.ELECTROMAGNETIC -> when (emfMetric) {
             "EMF_H" -> "A/m" to "EMF_H"
             "EMF_B" -> "μT" to "EMF_B"
@@ -154,11 +171,8 @@ fun ManualInputSheet(
                     selected = selectedType == t,
                     onClick = {
                         selectedType = t
-                        if (t == PollutionType.LIGHT &&
-                            selectedDayPeriod != DayPeriod.PRE_CURFEW &&
-                            selectedDayPeriod != DayPeriod.CURFEW
-                        ) {
-                            selectedDayPeriod = DayPeriod.PRE_CURFEW
+                        if (t == PollutionType.LIGHT && selectedDayPeriod !in lightPeriods) {
+                            selectedDayPeriod = DayPeriod.UNSPECIFIED
                         } else if ((t == PollutionType.NOISE || t == PollutionType.VIBRATION) &&
                             selectedDayPeriod != DayPeriod.DAYTIME &&
                             selectedDayPeriod != DayPeriod.NIGHTTIME
@@ -187,35 +201,55 @@ fun ManualInputSheet(
         // Context toggles per physical domain
         when (selectedType) {
             PollutionType.LIGHT -> {
+                Text("地点光环境分区 · ${LIGHT_ZONE_LABELS[lightZone] ?: "未指定"}",
+                    style = EcoSenseTypography.labelXs, color = colors.muted)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "居室窗外垂直面照度 Ev (GB/T 35626)",
+                        text = if (isVerticalWindow) "居室窗外垂直面 Ev" else "水平照度 Eh",
                         style = EcoSenseTypography.labelXs,
                         color = colors.text
                     )
-                    Switch(checked = isVerticalWindow, onCheckedChange = { isVerticalWindow = it })
+                    Switch(checked = isVerticalWindow, onCheckedChange = { isVerticalWindow = it },
+                        modifier = Modifier.testTag("manual_light_vertical"))
                 }
             }
             PollutionType.THERMAL -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "室内环境 (GB/T 18883)",
-                        style = EcoSenseTypography.labelXs,
-                        color = colors.text
-                    )
-                    Switch(checked = isIndoor, onCheckedChange = { isIndoor = it })
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ManualChip(label = "夏季工况", selected = season == "SUMMER", onClick = { season = "SUMMER" })
-                    ManualChip(label = "冬季工况", selected = season == "WINTER", onClick = { season = "WINTER" })
+                    ManualChip("环境气温", !wbgt, { wbgt = false })
+                    ManualChip("仪器 WBGT", wbgt, { wbgt = true }, Modifier.testTag("manual_thermal_wbgt"))
+                }
+                if (wbgt) {
+                    Text("录入专业仪器的 WBGT 读数。可补充已确定的劳动强度与接触时间率。",
+                        style = EcoSenseTypography.labelXs, color = colors.muted)
+                    Text("劳动强度", style = EcoSenseTypography.labelXs, color = colors.muted)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (grade in listOf("I", "II", "III", "IV")) {
+                            ManualChip("$grade 级", workload == grade, { workload = grade.takeUnless { it == workload } })
+                        }
+                    }
+                    Text("接触时间率", style = EcoSenseTypography.labelXs, color = colors.muted)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (percent in listOf(25, 50, 75, 100)) {
+                            ManualChip("$percent%", contact == percent, { contact = percent.takeUnless { it == contact } })
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("室内环境 (GB/T 18883)", style = EcoSenseTypography.labelXs, color = colors.text)
+                        Switch(checked = isIndoor, onCheckedChange = { isIndoor = it })
+                    }
+                    if (isIndoor) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ManualChip("夏季工况", season == "SUMMER", { season = "SUMMER".takeUnless { it == season } })
+                        ManualChip("冬季工况", season == "WINTER", { season = "WINTER".takeUnless { it == season } })
+                    }
                 }
             }
             PollutionType.ELECTROMAGNETIC -> {
@@ -252,7 +286,7 @@ fun ManualInputSheet(
         }
 
         // DayPeriod selector
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (selectedType != PollutionType.THERMAL) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(text = "评价时段", style = EcoSenseTypography.labelXs, color = colors.muted)
             Row(
                 modifier = Modifier
@@ -260,7 +294,7 @@ fun ManualInputSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DayPeriod.entries.forEach { period ->
+                (if (selectedType == PollutionType.LIGHT) lightPeriods else DayPeriod.entries).forEach { period ->
                     ManualChip(
                         label = period.labelZh,
                         selected = selectedDayPeriod == period,
@@ -270,17 +304,26 @@ fun ManualInputSheet(
             }
         }
 
+        val needsInstrument = selectedType == PollutionType.LIGHT || (selectedType == PollutionType.THERMAL && wbgt)
+        if (selectedType == PollutionType.LIGHT || selectedType == PollutionType.THERMAL) {
+            OutlinedTextField(instrument, { instrument = it.take(60) }, Modifier.fillMaxWidth(),
+                label = { Text("仪器名称或型号 · 选填") }, singleLine = true, enabled = !effectiveSubmitting)
+            OutlinedTextField(measurementSetup, { measurementSetup = it.take(120) }, Modifier.fillMaxWidth(),
+                label = { Text("测点与测量条件 · 选填") }, singleLine = false, maxLines = 3, enabled = !effectiveSubmitting)
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "已使用计量检定外部仪器校准",
+                text = if (needsInstrument) "读数来自已校准的专业仪器" else "已使用计量检定外部仪器校准",
                 style = EcoSenseTypography.labelXs,
                 color = colors.text
             )
-            Switch(checked = calibrated, onCheckedChange = { calibrated = it })
+            Switch(checked = if (needsInstrument) calibratedExternal else calibrated,
+                onCheckedChange = { if (needsInstrument) calibratedExternal = it else calibrated = it },
+                modifier = Modifier.testTag("manual_calibrated"))
         }
 
         if (validationError != null) {
@@ -328,13 +371,18 @@ fun ManualInputSheet(
                         valueText,
                         unitAndSubType.first,
                         unitAndSubType.second,
-                        selectedDayPeriod,
-                        calibrated,
+                        if (selectedType == PollutionType.THERMAL) DayPeriod.UNSPECIFIED else selectedDayPeriod,
+                        if (needsInstrument) calibratedExternal else calibrated,
                         parsedFreq,
-                        if (selectedType == PollutionType.THERMAL) isIndoor else null,
-                        if (selectedType == PollutionType.THERMAL) season else null,
+                        if (selectedType == PollutionType.THERMAL && !wbgt) isIndoor else null,
+                        if (selectedType != PollutionType.THERMAL) null
+                        else if (!wbgt) season.takeIf { isIndoor }
+                        else if (workload != null && contact != null) "GRADE_${workload}_${contact}" else null,
                         if (selectedType == PollutionType.LIGHT) isVerticalWindow else null,
-                        recordTitle
+                        recordTitle,
+                        instrument.takeIf { selectedType == PollutionType.LIGHT || selectedType == PollutionType.THERMAL }.orEmpty(),
+                        measurementSetup.takeIf { selectedType == PollutionType.LIGHT || selectedType == PollutionType.THERMAL }
+                            .orEmpty().lineSequence().map(String::trim).filter(String::isNotEmpty).joinToString(" ")
                     )
                 }
                 .padding(vertical = 12.dp)
@@ -354,11 +402,12 @@ fun ManualInputSheet(
 private fun ManualChip(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = EcoSenseTheme.colors
     Box(
-        modifier = Modifier
+        modifier = modifier
             .then(
                 if (selected) Modifier.glassActiveLens(CircleShape)
                 else Modifier.glassCard(cornerRadius = EcoSenseRadii.Pill)
@@ -373,3 +422,5 @@ private fun ManualChip(
         )
     }
 }
+
+private val lightPeriods = listOf(DayPeriod.UNSPECIFIED, DayPeriod.PRE_CURFEW, DayPeriod.CURFEW)

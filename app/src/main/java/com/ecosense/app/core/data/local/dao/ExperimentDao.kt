@@ -81,6 +81,9 @@ interface ExperimentDao {
     @Query("UPDATE experiments SET title = :title WHERE id = :id")
     suspend fun rename(id: String, title: String): Int
 
+    @Query("UPDATE experiments SET retestRecordId = :recordId WHERE id = :experimentId AND baselineRecordId = :baselineId")
+    suspend fun updateRetest(experimentId: String, baselineId: String, recordId: String?): Int
+
     @Query("DELETE FROM experiments WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>): Int
 }

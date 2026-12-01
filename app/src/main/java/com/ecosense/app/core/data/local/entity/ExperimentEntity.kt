@@ -13,10 +13,16 @@ import com.ecosense.app.core.model.PollutionType
     indices = [
         Index(value = ["pollutionType"]),
         Index(value = ["createdAt"]),
-        Index(value = ["pointId"])
+        Index(value = ["pointId"]),
+        Index(value = ["baselineRecordId"]),
+        Index(value = ["retestRecordId"])
     ],
     foreignKeys = [
         ForeignKey(entity = MonitoringPointEntity::class, parentColumns = ["id"], childColumns = ["pointId"],
+            onDelete = ForeignKey.SET_NULL),
+        ForeignKey(entity = MonitoringSessionEntity::class, parentColumns = ["id"], childColumns = ["baselineRecordId"],
+            onDelete = ForeignKey.SET_NULL),
+        ForeignKey(entity = MonitoringSessionEntity::class, parentColumns = ["id"], childColumns = ["retestRecordId"],
             onDelete = ForeignKey.SET_NULL)
     ]
 )
@@ -32,7 +38,9 @@ data class ExperimentEntity(
     val summaryText: String,
     val assumptionsNote: String,
     val createdAt: Long,
-    val pointId: String? = null
+    val pointId: String? = null,
+    val baselineRecordId: String? = null,
+    val retestRecordId: String? = null
 ) {
     fun toDomain(parameters: List<ExperimentParameter> = emptyList()): Experiment = Experiment(
         id = id,
@@ -47,7 +55,9 @@ data class ExperimentEntity(
         assumptionsNote = assumptionsNote,
         createdAt = createdAt,
         parameters = parameters,
-        pointId = pointId
+        pointId = pointId,
+        baselineRecordId = baselineRecordId,
+        retestRecordId = retestRecordId
     )
 
     companion object {
@@ -63,7 +73,9 @@ data class ExperimentEntity(
             summaryText = experiment.summaryText,
             assumptionsNote = experiment.assumptionsNote,
             createdAt = experiment.createdAt,
-            pointId = experiment.pointId
+            pointId = experiment.pointId,
+            baselineRecordId = experiment.baselineRecordId,
+            retestRecordId = experiment.retestRecordId
         )
     }
 }

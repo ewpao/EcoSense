@@ -22,6 +22,8 @@ import com.ecosense.app.core.model.EvaluationStatus
 import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.Measurement
 import com.ecosense.app.core.model.MonitoringPoint
+import com.ecosense.app.core.model.LIGHT_ZONE_LABELS
+import com.ecosense.app.core.model.LIGHT_ZONE_NOTE
 import com.ecosense.app.core.model.MonitoringRecord
 import com.ecosense.app.core.model.MonitoringSession
 import com.ecosense.app.core.model.NOISE_ZONE_CODES
@@ -91,6 +93,8 @@ class MonitorViewModel(
     val uiState: StateFlow<MonitorUiState> = _uiState.asStateFlow()
     private val _records = MutableStateFlow<List<MonitoringSession>>(emptyList())
     val records: StateFlow<List<MonitoringSession>> = _records.asStateFlow()
+    private val _vibrationWindow = MutableStateFlow<com.ecosense.app.core.physics.VibrationWindow?>(null)
+    val vibrationWindow = _vibrationWindow.asStateFlow()
     private val _excelAiImport = MutableStateFlow<ExcelAiImportState?>(null)
     internal val excelAiImport = _excelAiImport.asStateFlow()
     private var excelAiJob: Job? = null
@@ -113,6 +117,8 @@ class MonitorViewModel(
     private val sessionLock = Any()
 
     private var recording = RecordingBuffer()
+    private var queuedNoiseRetest: ((MonitoringSession?) -> Unit)? = null
+    private var activeNoiseRetest: ((MonitoringSession?) -> Unit)? = null
     private var sessionStartMs: Long = 0L
     private var sessionStartElapsedMs: Long = 0L
     private var sessionClippingAny: Boolean = false
@@ -288,6 +294,18 @@ class MonitorViewModel(
 
     suspend fun loadRecord(id: String): MonitoringRecord? =
         withContext(ioDispatcher) { monitoringRepository.loadRecords(listOf(id)).firstOrNull() }
+
+    internal suspend fun loadHistoryPage(
+        filter: com.ecosense.app.core.data.repository.SessionFilter, limit: Int
+    ): List<MonitoringSession> = withContext(ioDispatcher) {
+        monitoringRepository.getPagedSessions(filter, limit = limit, offset = 0, excludeSimulation = true)
+    }
+
+    internal suspend fun loadRecordEvaluation(record: MonitoringRecord) = withContext(ioDispatcher) {
+        val summary = record.summary ?: record.rows.singleOrNull() ?: return@withContext null
+        val point = record.session.pointId?.let { monitoringRepository.getPointById(it) }
+        monitoringRepository.evaluateMeasurement(summary, point, record.session)
+    }
 
     fun renameRecord(id: String, name: String, onSaved: () -> Unit) {
         val trimmed = name.trim()
@@ -489,7 +507,7 @@ class MonitorViewModel(
                 ?: error("该记录已不可用")
             val point = record.session.pointId?.let { monitoringRepository.getPointById(it) }
             val summary = record.summary ?: record.rows.firstOrNull()
-            val evaluation = summary?.let { monitoringRepository.evaluateMeasurement(it, point) }
+            val evaluation = summary?.let { monitoringRepository.evaluateMeasurement(it, point, record.session) }
             val data = AnalysisPdfData(record, point?.name, evaluation, note, references, clockMs())
             writeAnalysisPdf(context, output) { AnalysisPdf.write(context, it, data) }
             "已导出 PDF 分析报告"
@@ -500,7 +518,14 @@ class MonitorViewModel(
         context: Context, experiment: Experiment, location: String?, output: () -> OutputStream
     ) {
         runRecordTransfer("导出实验 PDF 失败") {
-            writeAnalysisPdf(context, output) { AnalysisPdf.writeExperiment(context, it, experiment, clockMs(), location) }
+            val linked = monitoringRepository.loadRecords(listOfNotNull(experiment.baselineRecordId, experiment.retestRecordId))
+                .associateBy { it.session.id }
+            val verification = experiment.noiseVerification(
+                linked[experiment.baselineRecordId]?.noiseContext(), linked[experiment.retestRecordId]?.noiseContext()
+            )
+            writeAnalysisPdf(context, output) {
+                AnalysisPdf.writeExperiment(context, it, experiment, clockMs(), location, verification)
+            }
             "已导出 PDF 实验报告"
         }
     }
@@ -548,7 +573,7 @@ class MonitorViewModel(
         }
     }
 
-    fun saveLocation(pointId: String?, name: String, noiseZone: String, onSaved: () -> Unit) {
+    fun saveLocation(pointId: String?, name: String, noiseZone: String, lightZone: String? = null, onSaved: () -> Unit) {
         val trimmedName = name.trim()
         val points = _uiState.value.points
         val existing = points.firstOrNull { it.id == pointId }
@@ -565,13 +590,15 @@ class MonitorViewModel(
             return
         }
         if (noiseZone.isNotEmpty() && noiseZone !in NOISE_ZONE_CODES) return
+        if (lightZone != null && lightZone !in LIGHT_ZONE_LABELS) return
 
-        val point = existing?.copy(name = trimmedName, noiseZoneCode = noiseZone) ?: MonitoringPoint(
+        val point = existing?.copy(name = trimmedName, noiseZoneCode = noiseZone,
+            lightZoneCode = lightZone ?: existing.lightZoneCode) ?: MonitoringPoint(
             id = UUID.randomUUID().toString(),
             name = trimmedName,
             zoneCategory = "",
             noiseZoneCode = noiseZone,
-            lightZoneCode = "",
+            lightZoneCode = lightZone.orEmpty(),
             vibZoneCode = "",
             mapX = 0.0,
             mapY = 0.0,
@@ -663,10 +690,15 @@ class MonitorViewModel(
     }
 
     fun startHardwareMonitoring() {
-        if (_uiState.value.isManagingLocations) return
+        if (_uiState.value.isManagingLocations) {
+            finishQueuedRetest()
+            return
+        }
         val factor = activeFactorFlow.value
+        if (factor != PollutionType.NOISE) finishQueuedRetest()
         val provider = sensorRegistry.getHardwareProvider(factor)
         if (provider == null) {
+            finishQueuedRetest()
             val cap = sensorRegistry.checkCapability(factor)
             val reason = (cap as? SensorCapability.MissingHardware)?.reason
                 ?: "${factor.labelZh}无可用硬件传感器，请手动录入"
@@ -692,10 +724,12 @@ class MonitorViewModel(
                         )
                     }
                 } else {
+                    finishQueuedRetest()
                     _uiState.update { it.copy(fallbackBannerMessage = cap.rationale) }
                 }
             }
             is SensorCapability.MissingHardware -> {
+                finishQueuedRetest()
                 _uiState.update {
                     it.copy(
                         fallbackBannerMessage = "${cap.reason}。可手动录入外部仪器数值。",
@@ -706,11 +740,26 @@ class MonitorViewModel(
         }
     }
 
+    internal fun startNoiseRetest(onSaved: (MonitoringSession?) -> Unit): Boolean {
+        if (activeFactorFlow.value != PollutionType.NOISE || liveStateFlow.value.isActive ||
+            _uiState.value.isSubmittingManual || queuedNoiseRetest != null) return false
+        queuedNoiseRetest = onSaved
+        startHardwareMonitoring()
+        return true
+    }
+
+    private fun finishQueuedRetest() {
+        val callback = queuedNoiseRetest
+        queuedNoiseRetest = null
+        callback?.invoke(null)
+    }
+
     fun onAudioPermissionResult(granted: Boolean) {
         if (granted) {
             _uiState.update { it.copy(fallbackBannerMessage = null) }
             startHardwareMonitoring()
         } else {
+            finishQueuedRetest()
             _uiState.update {
                 it.copy(
                     fallbackBannerMessage = "未授予麦克风权限，可手动录入外部声级计读数。",
@@ -721,6 +770,9 @@ class MonitorViewModel(
     }
 
     private fun beginProviderSession(provider: SensorProvider) {
+        activeNoiseRetest = queuedNoiseRetest
+        queuedNoiseRetest = null
+        if (provider.pollutionType == PollutionType.VIBRATION) _vibrationWindow.value = null
         captureTimer?.cancel()
         val prevStop = pendingStopJob
         val prevManual = manualSubmitJob
@@ -855,6 +907,7 @@ class MonitorViewModel(
     private fun handleReadingEvent(event: SensorReadingEvent) {
         if (!(event.value * event.value).isFinite()) return
         val summary = recording.add(event, sessionStartMs)
+        if (event.acceleration != null) recording.vibrationWindow()?.let { _vibrationWindow.value = it }
         sessionLastUnit = event.unit
         sessionLastSubType = event.metricSubType
         sessionCalibrated = event.calibrated
@@ -885,6 +938,8 @@ class MonitorViewModel(
         val providerToStop = activeProvider
         val jobToCancel = collectionJob
         val prevStop = pendingStopJob
+        val retest = activeNoiseRetest
+        activeNoiseRetest = null
         activeProvider = null
         collectionJob = null
 
@@ -930,6 +985,9 @@ class MonitorViewModel(
         }
 
         liveStateFlow.value = LiveSessionSnapshot()
+        val vibration = if (wasActive && pollutionType == PollutionType.VIBRATION) {
+            captured.vibrationWindow(force = true).also { _vibrationWindow.value = it }
+        } else null
 
         // Finish releasing the sensor and committing the captured record even if the screen closes.
         pendingStopJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -940,8 +998,12 @@ class MonitorViewModel(
                 } catch (_: Throwable) {
                 }
 
-                if (!wasActive || !saveSession) return@withContext
-                val summary = captured.summary() ?: return@withContext
+                if (!wasActive || !saveSession || captured.summary() == null) {
+                    if (retest != null) withContext(Dispatchers.Main.immediate) { retest(null) }
+                    return@withContext
+                }
+                val summary = requireNotNull(captured.summary())
+                var savedForRetest: MonitoringSession? = null
                 try {
                     val sessionId = UUID.randomUUID().toString()
                     val summaryMeasurement = Measurement(
@@ -967,19 +1029,25 @@ class MonitorViewModel(
                         startTime = startMs,
                         endTime = endMs,
                         durationSec = durationSec,
-                        sampleRateHz = if (pollutionType == PollutionType.NOISE) sampleRate else null,
+                        sampleRateHz = if (pollutionType == PollutionType.NOISE) sampleRate
+                            else vibration?.spectrum?.sampleRateHz?.let { kotlin.math.round(it).toInt() },
                         unit = unit,
                         minValue = summary.min,
                         maxValue = summary.max,
                         avgValue = summary.mean,
                         rmsValue = summary.rms,
                         leqValue = summary.leq,
+                        dominantFreqHz = vibration?.spectrum?.peakHz,
                         calibrated = calibrated,
                         calibrationOffset = if (pollutionType == PollutionType.NOISE) offsetDb else 0.0,
                         clippingDetected = clipping,
                         evaluationStatus = eval.status,
                         standardId = eval.standardId,
-                        notes = "离线采集会话汇总"
+                        notes = if (pollutionType == PollutionType.VIBRATION) {
+                            val detail = vibration?.unavailable ?: if (vibration?.spectrum?.peakHz != null)
+                                "主频取自结束时的有效振动窗口" else "缺少带时间戳的三轴加速度数据，暂无法计算主频。"
+                            "离线采集会话汇总 · $detail"
+                        } else "离线采集会话汇总"
                     )
                     val samples = captured.samples().map { sample ->
                         summaryMeasurement.copy(
@@ -991,10 +1059,13 @@ class MonitorViewModel(
                         )
                     }
                     monitoringRepository.saveSessionWithMeasurements(session, listOf(summaryMeasurement) + samples)
+                    savedForRetest = session
                     showToast("已保存${source.labelZh}监测记录")
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     showToast("保存采集记录失败")
+                } finally {
+                    if (retest != null) withContext(Dispatchers.Main.immediate) { retest(savedForRetest) }
                 }
             }
         }
@@ -1073,7 +1144,9 @@ class MonitorViewModel(
         isIndoor: Boolean? = null,
         season: String? = null,
         isVerticalWindowPlane: Boolean? = null,
-        title: String = ""
+        title: String = "",
+        instrument: String = "",
+        measurementSetup: String = ""
     ) {
         val parsed = rawValueText.trim().toDoubleOrNull()
         if (parsed == null || !parsed.isFinite()) {
@@ -1162,7 +1235,15 @@ class MonitorViewModel(
                     calibrated = calibrated,
                     evaluationStatus = eval.status,
                     standardId = eval.standardId,
-                    notes = "外部仪器手动录入",
+                    notes = buildString {
+                        append("外部仪器手动录入")
+                        if (type == PollutionType.LIGHT) {
+                            appendLine().append(LIGHT_ZONE_NOTE)
+                                .append(point?.lightZoneCode?.takeIf(String::isNotBlank) ?: "未指定")
+                        }
+                        instrument.trim().take(60).takeIf(String::isNotEmpty)?.let { append("\n仪器 ").append(it) }
+                        measurementSetup.trim().take(120).takeIf(String::isNotEmpty)?.let { append("\n测点条件 ").append(it) }
+                    },
                     title = title.trim().take(60)
                 )
                 withContext(ioDispatcher) {

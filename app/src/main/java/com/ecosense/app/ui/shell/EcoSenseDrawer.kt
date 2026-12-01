@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ecosense.app.core.model.MonitoringPoint
+import com.ecosense.app.core.model.LIGHT_ZONE_LABELS
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
@@ -90,7 +91,7 @@ internal fun EcoSenseDrawer(
     isManagingLocations: Boolean,
     onDismiss: () -> Unit,
     onSelectSite: (MonitoringPoint) -> Unit,
-    onSaveLocation: (id: String?, name: String, noiseZone: String, onSaved: () -> Unit) -> Unit,
+    onSaveLocation: (id: String?, name: String, noiseZone: String, lightZone: String, onSaved: () -> Unit) -> Unit,
     onDeleteLocation: (String) -> Unit,
     onToggleTheme: () -> Unit,
     onSetLocationZone: (String, String) -> Unit,
@@ -258,7 +259,7 @@ internal fun EcoSenseDrawer(
             isSaving = isManagingLocations,
             isDuplicate = { name -> points.any { it.id != request.point?.id && it.name.equals(name, ignoreCase = true) } },
             onDismiss = { editor = null },
-            onSave = { name, zone -> onSaveLocation(request.point?.id, name, zone) { editor = null } }
+            onSave = { name, noise, light -> onSaveLocation(request.point?.id, name, noise, light) { editor = null } }
         )
     }
     deleting?.let { point ->
@@ -446,11 +447,13 @@ private fun LocationEditor(
     isSaving: Boolean,
     isDuplicate: (String) -> Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
+    onSave: (String, String, String) -> Unit
 ) {
     val colors = EcoSenseTheme.colors
     var name by remember(point?.id) { mutableStateOf(point?.name.orEmpty()) }
     var zone by remember(point?.id) { mutableStateOf(point?.noiseZoneCode.orEmpty()) }
+    var lightZone by remember(point?.id) { mutableStateOf(point?.lightZoneCode.orEmpty()) }
+    var showLightZones by remember { mutableStateOf(false) }
     val cleanName = name.trim()
     val duplicate = cleanName.isNotEmpty() && isDuplicate(cleanName)
     GlassDialog(
@@ -475,11 +478,20 @@ private fun LocationEditor(
             modifier = Modifier.fillMaxWidth().testTag("location_name_input")
         )
         NoiseZoneSelector(zone, { zone = it }, enabled = !isSaving, tag = "location_zone")
+        GlassDialogButton("光环境分区 · ${LIGHT_ZONE_LABELS[lightZone] ?: "未指定"}",
+            { showLightZones = !showLightZones }, enabled = !isSaving,
+            modifier = Modifier.fillMaxWidth().testTag("location_light_zone_picker"))
+        if (showLightZones) {
+            for ((code, label) in LIGHT_ZONE_LABELS) {
+                GlassDialogButton(label, { lightZone = code; showLightZones = false }, primary = lightZone == code,
+                    enabled = !isSaving, modifier = Modifier.fillMaxWidth().testTag("location_light_zone_${code.ifEmpty { "unset" }}"))
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             GlassDialogButton("取消", onDismiss, enabled = !isSaving)
             GlassDialogButton(
                 label = if (isSaving) "保存中…" else "保存",
-                onClick = { onSave(cleanName, zone) },
+                onClick = { onSave(cleanName, zone, lightZone) },
                 enabled = cleanName.isNotEmpty() && !duplicate && !isSaving,
                 primary = true,
                 modifier = Modifier.testTag("location_save")

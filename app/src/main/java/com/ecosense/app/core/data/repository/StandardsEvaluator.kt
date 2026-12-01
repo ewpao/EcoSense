@@ -25,7 +25,8 @@ class StandardsEvaluator {
     fun evaluate(
         measurement: Measurement,
         point: MonitoringPoint?,
-        standards: List<StandardRule>
+        standards: List<StandardRule>,
+        lightZone: String? = point?.lightZoneCode
     ): EvaluationResult {
         if (!measurement.value.isFinite()) {
             return unable("监测数值非有限数（NaN/Infinity），暂无法评价")
@@ -35,7 +36,7 @@ class StandardsEvaluator {
             PollutionType.NOISE -> evaluateNoise(measurement, point, standards)
             PollutionType.VIBRATION -> evaluateVibration(measurement, point, standards)
             PollutionType.ELECTROMAGNETIC -> evaluateEmf(measurement, standards)
-            PollutionType.LIGHT -> evaluateLight(measurement, point, standards)
+            PollutionType.LIGHT -> evaluateLight(measurement, lightZone, standards)
             PollutionType.THERMAL -> evaluateThermal(measurement, standards)
         }
     }
@@ -174,18 +175,20 @@ class StandardsEvaluator {
 
     private fun evaluateLight(
         m: Measurement,
-        point: MonitoringPoint?,
+        zone: String?,
         standards: List<StandardRule>
     ): EvaluationResult {
         if (m.metricSubType != "ILLUMINANCE_V" || m.unit != "lx" || m.isVerticalWindowPlane != true) {
             return unable("照度不能单独决定是否存在光污染，缺少居室窗外垂直面 Ev 测量语境，暂无法按 GB/T 35626—2017 评价")
         }
-        val zone = point?.lightZoneCode
         if (zone !in VALID_LIGHT_ZONES) {
             return unable("缺少有效的光环境分区（E1–E4），暂无法评价")
         }
         if (m.dayPeriod != DayPeriod.PRE_CURFEW && m.dayPeriod != DayPeriod.CURFEW) {
             return unable("缺少熄灯时段前/熄灯时段上下文，暂无法按 GB/T 35626—2017 评价")
+        }
+        if (m.source != DataSource.MANUAL || !m.calibrated) {
+            return unable("缺少已校准的外部照度仪器读数，暂无法按 GB/T 35626—2017 评价")
         }
 
         val rule = standards.firstOrNull {
@@ -224,6 +227,7 @@ class StandardsEvaluator {
             if (m.source == DataSource.SENSOR) {
                 return unable("手机传感器无法测定湿球黑球温度 WBGT，暂无法按 GBZ 2.2—2007 评价")
             }
+            if (!m.calibrated) return unable("缺少已校准的专业 WBGT 仪器读数，暂无法评价")
             val gradeZone = m.season
             val rule = if (!gradeZone.isNullOrBlank()) {
                 standards.firstOrNull {
