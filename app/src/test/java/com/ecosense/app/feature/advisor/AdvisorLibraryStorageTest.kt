@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.ecosense.app.core.model.PollutionType
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,7 +20,7 @@ class AdvisorLibraryStorageTest {
     fun localLibraryLoadsFiveFactorsAndRanksExplicitStandard() {
         val library = ReferenceLibrary.fromAssets(context)
         assertThat(library.articles.map { it.factor }.toSet()).containsExactlyElementsIn(PollutionType.entries)
-        assertThat(library.articles.map { it.id }.distinct()).hasSize(11)
+        assertThat(library.articles.map { it.id }.distinct()).hasSize(19)
         assertThat(library.match("GB 3096 的 1 类区昼夜限值？").first().id).isEqualTo("noise-quality")
         assertThat(library.match("照明测量 GB/T 5700").first().id).isEqualTo("light-measurement")
         assertThat(library.match("你好")).isEmpty()
@@ -26,6 +28,35 @@ class AdvisorLibraryStorageTest {
         assertThat(source.id).isEqualTo("noise-quality")
         assertThat(answer).contains("昼间限值是 55 dB(A)")
         assertThat(answer).contains("夜间限值是 45 dB(A)")
+    }
+
+    @Test
+    fun workedCalculationsCoverAllFiveFactorsWithoutModelLoading() = runBlocking {
+        val gateway = LocalAiGateway(PocketEngine(context), ReferenceLibrary.fromAssets(context))
+        val cases = listOf(
+            Triple("点声源 85 dB 在 1 m，接收距离 10 m，插入损失 10 dB，计算治理后声级", "calc-noise-distance", "55 dB"),
+            Triple("60 dB(A) 与 70 dB(A) 各持续 10 秒，计算 Leq", "calc-noise-leq", "67.4036 dB(A)"),
+            Triple("两个独立 60 dB 声源，总声级是多少", "calc-noise-sum", "63.0103 dB"),
+            Triple("光强 100 cd，距离 2 m，垂直入射，求照度", "calc-light", "25 lx"),
+            Triple("求三轴合成加速度 ax=3 m/s²，ay=4 m/s²，az=0 m/s²", "calc-vibration-axes", "5 m/s²"),
+            Triple("m=10 kg，k=1000 N/m，c=0 N·s/m，f=0 Hz，求隔振传递率", "calc-vibration-isolation", "T ≈ 1"),
+            Triple("λ=0.04 W/(m·K)，A=10 m²，ΔT=20 K，厚度 10 cm，求稳态导热", "calc-thermal", "80 W"),
+            Triple("100 W，0 dBi，10 m，屏蔽效能 10 dB，求远场功率密度", "calc-emf", "0.007958 W/m²")
+        )
+        for ((question, guide, expected) in cases) {
+            val events = gateway.chat("", AiChatRequest("test", question, emptyList(), emptyList())).toList()
+            assertThat(events.filterIsInstance<AiEvent.Sources>().single().ids).containsExactly(guide)
+            assertThat(events.filterIsInstance<AiEvent.Delta>().single().text).contains(expected)
+            assertThat(events.last()).isEqualTo(AiEvent.Done)
+        }
+    }
+
+    @Test
+    fun missingInputsAndMixedWeightingReturnTheTemplate() {
+        val library = ReferenceLibrary.fromAssets(context)
+        assertThat(library.calculationAnswer("如何计算点光源照度？")?.second).startsWith("请补全")
+        assertThat(library.calculationAnswer("60 dB 和 70 dB(A) 各持续10秒，求Leq")?.second).startsWith("请补全")
+        assertThat(library.calculationAnswer("如何测量光照")).isNull()
     }
 
     @Test

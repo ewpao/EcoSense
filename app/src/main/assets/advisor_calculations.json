@@ -1,0 +1,136 @@
+[
+  {
+    "id": "calc-noise-distance",
+    "factor": "NOISE",
+    "code": "计算模板 1",
+    "title": "声级随距离衰减与屏障插入损失",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "已知 1 m 声级 L₀、接收距离 r 和屏障插入损失 IL。采用理想自由声场点声源，治理前 L = L₀ − 20 lg(r/r₀)，治理后再减 IL。统一距离单位，两次计算都使用同一参考点。例题 85 dB 在 1 m，接收距离 10 m，插入损失 10 dB。距离衰减为 20 dB，治理前 65 dB，治理后 55 dB。",
+    "keywords": [
+      "距离衰减",
+      "点声源",
+      "接收距离",
+      "插入损失",
+      "隔声屏障",
+      "自由声场"
+    ]
+  },
+  {
+    "id": "calc-noise-leq",
+    "factor": "NOISE",
+    "code": "计算模板 2",
+    "title": "分段声级计算等效声级 Leq",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "依次列出每段声级 Lᵢ 与正时长 tᵢ，声级需使用相同计权，时长统一为秒。先按 10^(Lᵢ/10) 转成相对声能，乘时长求和，再除以总时长，最后取 10 lg。例题 60 dB(A) 与 70 dB(A) 各持续 10 秒，Leq ≈ 67.40 dB(A)。",
+    "keywords": [
+      "等效声级",
+      "等效连续声级",
+      "Leq",
+      "LAeq",
+      "等时长",
+      "时长加权"
+    ]
+  },
+  {
+    "id": "calc-noise-sum",
+    "factor": "NOISE",
+    "code": "计算模板 3",
+    "title": "多个独立噪声源的声级叠加",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "列出同一点、同计权的独立非相干声源声级 Lᵢ，分别换成相对声能 10^(Lᵢ/10)。相加后将总能量换回 L = 10 lg(∑10^(Lᵢ/10))。例题两个独立 60 dB 声源，叠加后约为 63.01 dB。",
+    "keywords": [
+      "噪声叠加",
+      "声级叠加",
+      "声源叠加",
+      "分贝相加",
+      "多个声源"
+    ]
+  },
+  {
+    "id": "calc-light",
+    "factor": "LIGHT",
+    "code": "计算模板 4",
+    "title": "点光源照度与入射角",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "已知接收方向的光强 I（cd）、源到接收点距离 r（m）、入射光线与接收面法线的夹角 θ。E = I × max(cos θ, 0) ÷ r²，垂直入射时 θ = 0°。例题 100 cd，距离 2 m，垂直入射，照度 25 lx。灯具配光、遮挡和反射需另行考虑。",
+    "keywords": [
+      "照度计算",
+      "点光源",
+      "光强",
+      "入射角",
+      "照度距离",
+      "照度衰减"
+    ]
+  },
+  {
+    "id": "calc-vibration-axes",
+    "factor": "VIBRATION",
+    "code": "计算模板 5",
+    "title": "三轴合成加速度与振动 RMS",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "同一时刻的带符号轴向加速度 ax、ay、az 统一为 m/s²，合成值 a = √(ax² + ay² + az²)。例题 ax=3 m/s²，ay=4 m/s²，az=0 m/s²，合成值为 5 m/s²。若求一串等间隔读数 x 的 RMS，先逐项平方，求平均后开方。重力分量要按题设处理。",
+    "keywords": [
+      "三轴合成加速度",
+      "合成加速度",
+      "振动RMS",
+      "加速度均方根",
+      "均方根"
+    ]
+  },
+  {
+    "id": "calc-vibration-isolation",
+    "factor": "VIBRATION",
+    "code": "计算模板 6",
+    "title": "隔振固有频率、频率比与传递率",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "质量 m 用 kg，刚度 k 用 N/m，阻尼 c 用 N·s/m，激励频率 f 用 Hz。先算 fₙ = √(k/m)/(2π)，再算 ζ = c/(2√km) 与 r = f/fₙ。谐波力传递率 T = √[(1+(2ζr)²)/((1−r²)²+(2ζr)²)]。例题 m=10 kg、k=1000 N/m、c=0 N·s/m、f=0 Hz，fₙ≈1.59 Hz，T=1。无阻尼在共振点无有限稳态解。",
+    "keywords": [
+      "隔振传递率",
+      "固有频率",
+      "频率比",
+      "力传递率",
+      "阻尼比",
+      "单自由度"
+    ]
+  },
+  {
+    "id": "calc-thermal",
+    "factor": "THERMAL",
+    "code": "计算模板 7",
+    "title": "平壁稳态导热",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "已知导热系数 λ（W/(m·K)）、面积 A（m²）、两侧温差 ΔT（K）、厚度 d（m）。一维稳态速率 Q = λA|ΔT|/d，厚度先换成 m，热流从高温侧流向低温侧。例题 λ=0.04 W/(m·K)、A=10 m²、ΔT=20 K、d=0.10 m，Q=80 W。",
+    "keywords": [
+      "导热计算",
+      "稳态导热",
+      "热流速率",
+      "导热系数",
+      "隔热计算",
+      "平壁导热"
+    ]
+  },
+  {
+    "id": "calc-emf",
+    "factor": "ELECTROMAGNETIC",
+    "code": "计算模板 8",
+    "title": "远场功率密度与屏蔽衰减",
+    "publisher": "EcoSense 课程资料",
+    "url": "",
+    "summary": "已知发射功率 Pt（W）、天线增益 G（dBi）和距离 r（m），仅在远场自由空间假设下，先求线性增益 10^(G/10)，再算 S = PtG线性/(4πr²)。加入屏蔽效能 SE（dB）后，S 后 = S × 10^(−SE/10)。例题 100 W、0 dBi、10 m、10 dB 屏蔽，约由 0.0796 W/m² 降至 0.00796 W/m²。",
+    "keywords": [
+      "功率密度计算",
+      "远场功率密度",
+      "发射功率",
+      "屏蔽效能",
+      "天线增益",
+      "屏蔽衰减"
+    ]
+  }
+]

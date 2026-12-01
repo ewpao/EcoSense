@@ -6,13 +6,13 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 下载和安装
 
-打开 [v0.3.4-p0 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.3.4-p0)，在 **Assets** 中下载 `EcoSense-v0.3.4-p0.apk`，再在手机上打开安装。发布说明见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
+打开 [v0.4.0-alpha.1 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.4.0-alpha.1)，在 **Assets** 中下载 `EcoSense-v0.4.0-alpha.1.apk`，再在手机上打开安装。发布说明见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
 
 | 安装项目 | 要求 |
 | --- | --- |
 | Android 版本 | 64 位 Android 8.0（API 26）或更高，支持 `arm64-v8a` 和 `x86_64` |
 | 应用包名 | `com.ecosense.app` |
-| 安装包 | 调试签名内测 APK，版本号 `0.3.4-p0`，构建号 `13` |
+| 安装包 | 调试签名内测 APK，版本号 `0.4.0-alpha.1`，构建号 `14` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
 安装包内含约 192 MB 的模型文件，首次加载还需要约 192 MB 的可用存储空间。
@@ -26,7 +26,7 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 5. **导出记录。** 在监测页右上角点「⋯ → 导出 Excel」，勾选同地点的一条或多条记录，保存为 `.xlsx`。工作簿包含「记录汇总」和「样本明细」。
 6. **批量删除。** 在侧边菜单「地点」同一排点清扫图标，可跨地点勾选记录。确认后会删除选中的记录及对应采样数据。
 
-侧边菜单左下角「设置」可调整外观、管理应用权限、测试端侧 AI 和查看版本。点「反馈」可以打开邮件草稿，反馈邮箱为 `ewpaoltf@gmail.com`。录入可以保存到「未归属地点」，移除地点时，其记录也会保留在该分组。
+侧边菜单可切换外观。左下角「设置」可管理应用权限、测试端侧 AI 和查看开发者与版本。点「反馈邮箱」可复制 `ewpaoltf@gmail.com`。录入可以保存到「未归属地点」，移除地点时，其记录也会保留在该分组。
 
 ## 互动原理演示
 
@@ -39,6 +39,12 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 | 环境振动 | 振源幅度 | 设备运动经支承传入地面，远端波动逐渐衰减 |
 | 热环境 | 热源强度 | 热羽流上升、两侧回流和相对热量变化 |
 | 电磁辐射 | 场强幅度 | 电场和磁场同相振荡，振动方向相互垂直 |
+
+## 噪声治理实验
+
+从「分析」页顶部选「噪声」，打开「治理实验」。调节 1 m 参考声级和接收距离，开启屏障后可调插入损失。治理前后结果、距离曲线和声场示意同时更新。保存后的实验可从「历史实验」重开。
+
+例如 85 dB 在 1 m，接收距离 10 m 时为 65 dB。启用 10 dB 插入损失后为 55 dB。模型假设为理想自由声场点声源与指定的屏障插入损失。
 
 ## Excel 导入
 
@@ -75,7 +81,7 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 点输入框左侧加号可关联 1–3 条记录。确认窗展示问题，以及用 `R1` 等代号表示的本机统计与评价。多条记录比较要求相同的因子、指标和单位。同一记录范围内最多带入最近四轮对话。
 
-右上角「资料库」可按污染因子阅读 11 份标准与技术资料的离线摘要，每份资料均标注发布机构和原文入口。问询和报告会按问题检索相关摘要，并显示本轮参考过的条目。 [资料清单](app/src/main/assets/advisor_references.json)
+右上角「资料库」可按污染因子阅读 11 份标准与技术资料的离线摘要，以及 8 份本机计算模板。常见计算题可直接在问询中写上数值及单位。匹配的题型由本机列公式、代入和给出结果，缺少条件时会提示需要补齐的信息。 [标准资料](app/src/main/assets/advisor_references.json) · [计算模板](app/src/main/assets/advisor_calculations.json)
 
 内置权重为 `MNN-Pocket-0.3B-Instruct-Q4_1.gguf`，使用 llama.cpp b12800 的 Android CPU 推理组件。模型和运行库的许可证已随安装包附带。 [模型文件与许可证](https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-GGUF) · [llama.cpp b12800](https://github.com/ggml-org/llama.cpp/releases/tag/b12800)
 

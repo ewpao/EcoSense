@@ -90,13 +90,14 @@ internal fun AiAdvisorScreen(
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val composerHeight = with(LocalDensity.current) { composerHeightPx.toDp() }.coerceAtLeast(46.dp)
     Box(
-        Modifier.fillMaxSize().imePadding().padding(top = padding.calculateTopPadding() + 4.dp)
+        Modifier.fillMaxSize().imePadding()
             .testTag("ai_advisor_screen")
     ) {
         LazyColumn(
             Modifier.fillMaxSize().testTag("chat_stream"),
             state = listState, verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(start = start, end = end, bottom = composerHeight + bottomGap + 12.dp)
+            contentPadding = PaddingValues(start = start, end = end, top = padding.calculateTopPadding() + 4.dp,
+                bottom = composerHeight + bottomGap + 12.dp)
         ) {
             if (turns.isEmpty()) item {
                 val hint = when {

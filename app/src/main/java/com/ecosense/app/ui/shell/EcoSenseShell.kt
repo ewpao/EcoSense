@@ -75,6 +75,7 @@ fun EcoSenseShell(
     canStartConversation: Boolean = true,
     onOpenAnalysisExport: () -> Unit = {},
     analysisExportEnabled: Boolean = false,
+    showAnalysisExport: Boolean = true,
     modalSheetsContent: @Composable () -> Unit = {},
     tabContent: @Composable (EcoSenseTab, PaddingValues) -> Unit
 ) {
@@ -171,7 +172,7 @@ fun EcoSenseShell(
                     },
                     canStart = canStartConversation
                 ) else null,
-                analysisExport = onOpenAnalysisExport.takeIf { activeTab == EcoSenseTab.ANALYSIS },
+                analysisExport = onOpenAnalysisExport.takeIf { activeTab == EcoSenseTab.ANALYSIS && showAnalysisExport },
                 analysisExportEnabled = analysisExportEnabled
             )
 

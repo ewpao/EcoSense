@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ecosense.app.core.data.exchange.ExcelImportTarget
 import com.ecosense.app.core.data.exchange.XLSX_MIME
 import com.ecosense.app.core.model.PollutionType
@@ -49,6 +51,8 @@ import com.ecosense.app.feature.monitor.ExcelAiImportDialog
 import com.ecosense.app.feature.monitor.ManualInputSheet
 import com.ecosense.app.feature.monitor.MonitorScreen
 import com.ecosense.app.feature.monitor.MonitorViewModel
+import com.ecosense.app.feature.monitor.NoiseLabScreen
+import com.ecosense.app.feature.monitor.NoiseLabViewModel
 import com.ecosense.app.feature.monitor.RecordAnalysisScreen
 import com.ecosense.app.feature.monitor.RecordExportDialog
 import com.ecosense.app.ui.shell.EcoSenseShell
@@ -64,6 +68,9 @@ class MainActivity : ComponentActivity() {
     }
     private val advisorViewModel: AiAdvisorViewModel by viewModels {
         (application as EcoSenseApplication).container.advisorViewModelFactory
+    }
+    private val noiseLabViewModel: NoiseLabViewModel by viewModels {
+        viewModelFactory { initializer { NoiseLabViewModel((application as EcoSenseApplication).container.experimentRepository) } }
     }
 
     override fun onStop() {
@@ -108,14 +115,14 @@ class MainActivity : ComponentActivity() {
             }
 
             EcoSenseTheme(darkTheme = uiState.isDarkTheme) {
-                EcoSenseRoute(viewModel, advisorViewModel)
+                EcoSenseRoute(viewModel, advisorViewModel, noiseLabViewModel)
             }
         }
     }
 }
 
 @Composable
-internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewModel) {
+internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewModel, noiseLab: NoiseLabViewModel? = null) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val records by viewModel.records.collectAsStateWithLifecycle()
     val aiState by advisor.state.collectAsStateWithLifecycle()
@@ -131,6 +138,15 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
     var libraryArticle by rememberSaveable { mutableStateOf<String?>(null) }
     var batchDeleteOpen by rememberSaveable { mutableStateOf(false) }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
+    var noiseLabOpen by rememberSaveable { mutableStateOf(false) }
+    val showNoiseLab = noiseLabOpen && uiState.activeTab == EcoSenseTab.ANALYSIS &&
+        uiState.activeFactor == PollutionType.NOISE && noiseLab != null
+    LaunchedEffect(uiState.activeTab, uiState.activeFactor) {
+        if (uiState.activeTab != EcoSenseTab.ANALYSIS || uiState.activeFactor != PollutionType.NOISE) {
+            noiseLabOpen = false
+            noiseLab?.closeHistory()
+        }
+    }
     var pendingExport by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var pendingImport by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var pendingPdf by rememberSaveable { mutableStateOf<String?>(null) }
@@ -216,6 +232,7 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
         onNewConversation = advisor::newConversation,
         canStartConversation = !aiState.historyLoading,
         analysisExportEnabled = selectedAnalysis != null && !uiState.isTransferringRecords && pendingPdf == null,
+        showAnalysisExport = !showNoiseLab,
         onOpenAnalysisExport = {
             selectedAnalysis?.let {
                 pendingPdf = it.id
@@ -241,22 +258,15 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
             }
             if (systemSettingsOpen) {
                 SystemSettingsDialog(
-                    isDarkTheme = uiState.isDarkTheme,
                     aiOnDevice = aiState.onDevice,
-                    onSetDarkTheme = viewModel::setDarkTheme,
                     onDismiss = { systemSettingsOpen = false },
                     onOpenAiConnection = {
                         systemSettingsOpen = false
                         aiConnectionOpen = true
                     },
                     onFeedback = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_SENDTO,
-                                Uri.parse("mailto:$FEEDBACK_EMAIL?subject=${Uri.encode("EcoSense 使用反馈")}")))
-                        } catch (_: ActivityNotFoundException) {
-                            context.getSystemService(ClipboardManager::class.java)
-                                ?.setPrimaryClip(ClipData.newPlainText("EcoSense 反馈邮箱", FEEDBACK_EMAIL))
-                            systemSettingsOpen = false
+                        context.getSystemService(ClipboardManager::class.java)?.let { clipboard ->
+                            clipboard.setPrimaryClip(ClipData.newPlainText("EcoSense 反馈邮箱", FEEDBACK_EMAIL))
                             viewModel.showToast("已复制反馈邮箱")
                         }
                     },
@@ -298,7 +308,11 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
                     }
                 },
                 onAsk = {
-                    advisor.editDraft("请解释 ${it.code}《${it.title}》的适用范围和测量要点。")
+                    advisor.editDraft(if (it.id.startsWith("calc-")) {
+                        "请给出《${it.title}》的计算模板和例题。"
+                    } else {
+                        "请解释 ${it.code}《${it.title}》的适用范围和测量要点。"
+                    })
                     libraryOpen = false
                     viewModel.selectTab(EcoSenseTab.ADVISOR)
                 },
@@ -364,7 +378,9 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
                 onOpenCalibration = viewModel::openCalibrationSheet,
                 onSetNoiseZone = viewModel::setNoiseZone
             )
-            EcoSenseTab.ANALYSIS -> RecordAnalysisScreen(
+            EcoSenseTab.ANALYSIS -> if (showNoiseLab) {
+                NoiseLabScreen(noiseLab, contentPadding) { noiseLabOpen = false }
+            } else RecordAnalysisScreen(
                 pointLabel = uiState.activePoint?.name,
                 factor = uiState.activeFactor,
                 sessions = factorRecords,
@@ -376,7 +392,8 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
                 reportState = selectedAnalysis?.id?.let(reports::get),
                 references = advisor.referenceLibrary,
                 onReference = showReference,
-                onStopReport = advisor::stopAnalysisNote
+                onStopReport = advisor::stopAnalysisNote,
+                onOpenNoiseLab = if (noiseLab == null) null else ({ noiseLabOpen = true })
             )
             EcoSenseTab.ADVISOR -> AiAdvisorScreen(
                 state = aiState, records = records, padding = contentPadding,

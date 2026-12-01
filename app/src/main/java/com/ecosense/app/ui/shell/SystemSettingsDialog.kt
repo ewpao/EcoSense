@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -29,8 +31,6 @@ internal const val FEEDBACK_EMAIL = "ewpaoltf@gmail.com"
 
 @Composable
 internal fun SystemSettingsDialog(
-    isDarkTheme: Boolean,
-    onSetDarkTheme: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAiConnection: () -> Unit,
@@ -39,25 +39,19 @@ internal fun SystemSettingsDialog(
 ) {
     val colors = EcoSenseTheme.colors
     GlassDialog("系统设置", onDismiss) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("外观", style = EcoSenseTypography.bodyMedium, color = colors.text)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GlassDialogButton("浅色", { onSetDarkTheme(false) }, primary = !isDarkTheme)
-                GlassDialogButton("深色", { onSetDarkTheme(true) }, primary = isDarkTheme)
-            }
-        }
         SettingsLink("应用权限", "在 Android 中管理麦克风权限", "system_settings_permissions", onOpenPermissions)
         SettingsLink(
             if (aiOnDevice) "端侧 AI" else "AI 连接",
             if (aiOnDevice) "内置模型与加载测试" else "内测凭证、连接测试和剩余用量",
             "system_settings_ai", onOpenAiConnection
         )
-        SettingsLink("反馈", FEEDBACK_EMAIL, "system_settings_feedback", onFeedback)
+        SettingsLink("反馈邮箱", FEEDBACK_EMAIL, "system_settings_feedback", onFeedback, Icons.Outlined.ContentCopy)
         HorizontalDivider(color = colors.divider)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("开发者名单", style = EcoSenseTypography.bodyMedium, color = colors.text)
+            Text("ewpao", style = EcoSenseTypography.bodyMedium, color = colors.muted)
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -73,7 +67,10 @@ internal fun SystemSettingsDialog(
 }
 
 @Composable
-private fun SettingsLink(title: String, hint: String, tag: String, onClick: () -> Unit) {
+private fun SettingsLink(
+    title: String, hint: String, tag: String, onClick: () -> Unit,
+    icon: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight
+) {
     val colors = EcoSenseTheme.colors
     Row(
         Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
@@ -86,6 +83,6 @@ private fun SettingsLink(title: String, hint: String, tag: String, onClick: () -
             Text(title, style = EcoSenseTypography.bodyMedium, color = colors.text)
             Text(hint, style = EcoSenseTypography.labelXs, color = colors.muted)
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.muted)
+        Icon(icon, null, Modifier.size(18.dp), tint = colors.muted)
     }
 }

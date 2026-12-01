@@ -8,6 +8,14 @@ endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_compile_options($<$<CONFIG:Debug>:-O2>)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Native assertion messages retain __FILE__ even when debug symbols are stripped.
+    add_compile_options(
+        "-ffile-prefix-map=${LLAMA_SOURCE_DIR}=llama.cpp"
+        "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=ecosense"
+        "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build"
+    )
+endif()
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)

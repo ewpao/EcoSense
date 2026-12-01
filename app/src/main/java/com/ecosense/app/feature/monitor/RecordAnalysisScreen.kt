@@ -64,7 +64,8 @@ internal fun RecordAnalysisScreen(
     reportState: AnalysisNoteState? = null,
     references: ReferenceLibrary = ReferenceLibrary(),
     onReference: (String) -> Unit = {},
-    onStopReport: () -> Unit = {}
+    onStopReport: () -> Unit = {},
+    onOpenNoiseLab: (() -> Unit)? = null
 ) {
     val colors = EcoSenseTheme.colors
     val selected = sessions.firstOrNull { it.id == selectedId } ?: sessions.firstOrNull()
@@ -97,6 +98,9 @@ internal fun RecordAnalysisScreen(
             Text("数据分析", style = EcoSenseTypography.pageTitle, color = colors.text)
             Text("${pointLabel ?: "未归属地点"} · ${factor.labelZh} · ${sessions.size} 条记录",
                 style = EcoSenseTypography.labelXs, color = colors.muted)
+        }
+        if (factor == PollutionType.NOISE && onOpenNoiseLab != null) {
+            GlassDialogButton("治理实验", onOpenNoiseLab, modifier = Modifier.testTag("analysis_noise_lab"))
         }
         if (selected == null) {
             Text(

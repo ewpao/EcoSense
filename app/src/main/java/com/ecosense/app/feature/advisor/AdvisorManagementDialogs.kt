@@ -135,7 +135,7 @@ internal fun ReferenceLibraryDialog(
                 modifier = Modifier.testTag("advisor_article_content"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassDialogButton("返回资料库", { onSelect(null) })
-                GlassDialogButton("打开原文", { onOpenOriginal(article.url) })
+                if (article.url.isNotBlank()) GlassDialogButton("打开原文", { onOpenOriginal(article.url) })
             }
             GlassDialogButton("就这份资料提问", { onAsk(article) }, primary = true)
         }

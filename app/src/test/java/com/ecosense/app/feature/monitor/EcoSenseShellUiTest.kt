@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -44,6 +46,7 @@ import com.ecosense.app.MainActivity
 import com.ecosense.app.core.data.local.EcoSenseDatabase
 import com.ecosense.app.core.data.preferences.SettingsDataStore
 import com.ecosense.app.core.data.repository.MonitoringRepository
+import com.ecosense.app.core.data.repository.ExperimentRepository
 import com.ecosense.app.core.data.repository.StandardsEvaluator
 import com.ecosense.app.core.model.DataSource
 import com.ecosense.app.core.model.DayPeriod
@@ -106,6 +109,7 @@ class EcoSenseShellUiTest {
     private lateinit var audioFactory: FakeAudioCaptureFactory
     private lateinit var viewModel: MonitorViewModel
     private lateinit var advisor: AiAdvisorViewModel
+    private lateinit var noiseLab: NoiseLabViewModel
     private lateinit var aiGateway: RecordingAiGateway
 
     @Before
@@ -149,10 +153,11 @@ class EcoSenseShellUiTest {
             referenceLibrary = com.ecosense.app.feature.advisor.ReferenceLibrary.fromAssets(context)
         )
 
+        noiseLab = NoiseLabViewModel(ExperimentRepository(db, db.experimentDao(), context))
         composeRule.setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             EcoSenseTheme(darkTheme = state.isDarkTheme) {
-                EcoSenseRoute(viewModel, advisor)
+                EcoSenseRoute(viewModel, advisor, noiseLab)
             }
         }
         try {
@@ -175,6 +180,7 @@ class EcoSenseShellUiTest {
     fun teardown() {
         viewModel.closeForTests()
         advisor.viewModelScope.cancel()
+        noiseLab.viewModelScope.cancel()
         dataStoreScope.cancel()
         db.close()
         EcoSenseDatabase.resetForTests()
@@ -604,20 +610,64 @@ class EcoSenseShellUiTest {
     }
 
     @Test
-    fun drawerSettingsProvidesThemeAndAndroidAppPermissions() {
+    fun drawerSettingsCopiesFeedbackAndShowsDeveloper() {
         composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("drawer_appreciation").assertIsDisplayed()
         composeRule.onNodeWithTag("drawer_settings").performClick()
         composeRule.onNodeWithText("系统设置").assertIsDisplayed()
         composeRule.onNodeWithTag("calibration_sheet").assertDoesNotExist()
-        composeRule.onNodeWithText("深色").performClick()
-        waitUntil { viewModel.uiState.value.isDarkTheme }
+        composeRule.onNodeWithText("外观").assertDoesNotExist()
+        composeRule.onNodeWithText("开发者名单").assertIsDisplayed()
+        composeRule.onNodeWithText("ewpao").assertIsDisplayed()
+        composeRule.onNodeWithTag("system_settings_feedback").performClick()
+        composeRule.runOnIdle {
+            val clipboard = composeRule.activity.getSystemService(android.content.ClipboardManager::class.java)
+            assertThat(clipboard?.primaryClip?.getItemAt(0)?.text?.toString()).isEqualTo("ewpaoltf@gmail.com")
+            assertThat(shadowOf(context as Application).nextStartedActivity).isNull()
+        }
         composeRule.onNodeWithTag("system_settings_permissions").performClick()
         val launched = shadowOf(context as Application).nextStartedActivity
         assertThat(launched.action).isEqualTo(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
         assertThat(launched.data?.schemeSpecificPart).isEqualTo(context.packageName)
         composeRule.onNodeWithTag("system_settings_done").performClick()
         composeRule.onNodeWithText("系统设置").assertDoesNotExist()
+    }
+
+    @Test
+    fun advisorHeaderOverlaysTheScrollableMessageViewport() {
+        composeRule.onNodeWithTag("nav_ask").performClick()
+        val header = composeRule.onNodeWithTag("btn_advisor_new").fetchSemanticsNode().boundsInRoot
+        val stream = composeRule.onNodeWithTag("chat_stream").fetchSemanticsNode().boundsInRoot
+        assertThat(stream.top).isLessThan(header.top)
+        assertThat(stream.bottom).isGreaterThan(header.bottom)
+    }
+
+    @Test
+    fun noiseLabSavesAndReopensTheShieldedExperimentWithoutMonitoringData() {
+        composeRule.onNodeWithTag("nav_analysis").performClick()
+        composeRule.onNodeWithTag("analysis_noise_lab").performClick()
+        val list = composeRule.onNodeWithTag("noise_lab_screen")
+        list.performScrollToNode(hasTestTag("lab_barrier"))
+        composeRule.onNodeWithTag("lab_barrier").performClick()
+        list.performScrollToNode(hasTestTag("lab_curve"))
+        composeRule.onNodeWithTag("lab_before").assertTextEquals("65.0 dB")
+        composeRule.onNodeWithTag("lab_after").assertTextEquals("55.0 dB")
+        composeRule.onNodeWithTag("lab_reduction").assertTextEquals("10.0 dB")
+        list.performScrollToNode(hasTestTag("lab_save"))
+        composeRule.onNodeWithTag("lab_save").performClick()
+        waitUntil { noiseLab.state.value.saved && noiseLab.history.value.size == 1 }
+        val saved = noiseLab.history.value.single()
+        assertThat(saved.beforeValue).isEqualTo(65.0)
+        assertThat(saved.afterValue).isEqualTo(55.0)
+        assertThat(saved.noiseLabParameters()?.rMeters).isEqualTo(10.0)
+        list.performScrollToNode(hasTestTag("lab_reset"))
+        composeRule.onNodeWithTag("lab_reset").performClick()
+        waitUntil { !noiseLab.state.value.parameters.barrierOn }
+        list.performScrollToNode(hasTestTag("lab_history_${saved.id}"))
+        composeRule.onNodeWithTag("lab_history_${saved.id}").performClick()
+        composeRule.onNodeWithTag("lab_after").assertTextEquals("55.0 dB")
+        list.performScrollToNode(hasTestTag("lab_curve"))
+        composeRule.onNodeWithTag("lab_curve").assertIsDisplayed()
     }
 
     @Test

@@ -51,8 +51,9 @@ internal class ReferenceLibrary(val articles: List<ReferenceArticle> = emptyList
 
     companion object {
         fun fromAssets(context: Context): ReferenceLibrary {
-            val raw = context.assets.open("advisor_references.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return ReferenceLibrary(aiJson.decodeFromString<List<ReferenceArticle>>(raw))
+            fun read(file: String): List<ReferenceArticle> = context.assets.open(file)
+                .bufferedReader(Charsets.UTF_8).use { aiJson.decodeFromString(it.readText()) }
+            return ReferenceLibrary(read("advisor_references.json") + read("advisor_calculations.json"))
         }
     }
 }

@@ -40,7 +40,10 @@ internal class LocalAiGateway(
     }
 
     override fun chat(token: String, request: AiChatRequest): Flow<AiEvent> = flow {
-        if (request.records.isEmpty()) references.noiseLimitAnswer(request.question)?.let { (source, answer) ->
+        val deterministic = if (request.records.isEmpty()) {
+            references.noiseLimitAnswer(request.question) ?: references.calculationAnswer(request.question)
+        } else null
+        deterministic?.let { (source, answer) ->
             emit(AiEvent.Meta(AiAccess(LOCAL_AI_MODEL)))
             emit(AiEvent.Sources(listOf(source.id)))
             emit(AiEvent.Delta(answer))
@@ -56,6 +59,7 @@ internal class LocalAiGateway(
             你是 EcoSense 的环境监测助手。直接用简短中文回答问题，说明原因和下一步。
             使用已知的记录事实，保留数值和单位。评价原因以本机给出的原因字段为准。不要把其他状态当作评价原因。
             资料适用时按资料回答。不要猜测功能区类别、限值或测量结果。
+            计算题按资料模板列出已知量和单位、公式、代入步骤与结果。条件缺少时指出需要补充什么。
         """.trimIndent()
         val messages = request.history.takeLast(8).map { it.copy(text = it.text.take(420)) }
         val factor = PollutionType.entries.firstOrNull { it.name == request.records.firstOrNull()?.factor }
