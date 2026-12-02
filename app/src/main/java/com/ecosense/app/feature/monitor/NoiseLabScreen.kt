@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +14,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -62,6 +68,7 @@ internal fun MonitorExperimentCard(
     point: MonitoringPoint?,
     openRequested: Boolean,
     onOpened: () -> Unit,
+    onOpenGuide: () -> Unit,
     title: String = if (unifiedNoise) "噪声治理实验" else "实验与记录对比",
     content: @Composable () -> Unit
 ) {
@@ -90,6 +97,9 @@ internal fun MonitorExperimentCard(
                 modifier = Modifier.testTag("${tag}_expand"))
         }
         if (expanded) {
+            TextButton(onClick = onOpenGuide, modifier = Modifier.testTag("governance_open")) {
+                Text("治理资料", color = colors.text, style = EcoSenseTypography.bodyMedium)
+            }
             HorizontalDivider(color = colors.divider)
             content()
         }
@@ -142,9 +152,6 @@ internal fun NoiseExperimentEvaluationCard(
         } else if (experiment.usesMeasuredBaseline && experiment.retestRecordId == null) {
             Text("尚未关联复测记录。", color = colors.muted, style = EcoSenseTypography.labelXs)
         }
-        if (experiment.usesMeasuredBaseline && onContinue != null) {
-            GlassDialogButton("打开治理工作台", { onContinue(experiment) }, modifier = Modifier.testTag("lab_continue"))
-        }
         Text("现场达标评价需依据实测数据和适用标准。", style = EcoSenseTypography.labelXs, color = colors.muted)
 
         if (experiment.parameters.isNotEmpty()) {
@@ -155,6 +162,17 @@ internal fun NoiseExperimentEvaluationCard(
                     style = EcoSenseTypography.bodyMedium, color = colors.text)
             }
         }
+        if (experiment.usesMeasuredBaseline && onContinue != null) LabContinueButton { onContinue(experiment) }
+    }
+}
+
+@Composable
+internal fun LabContinueButton(onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, shape = CircleShape,
+        border = BorderStroke(1.dp, EcoSenseTheme.colors.divider),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xff101010)),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("lab_continue")) {
+        Text("打开治理工作台", style = EcoSenseTypography.bodyMedium)
     }
 }
 

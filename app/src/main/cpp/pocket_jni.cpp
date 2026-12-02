@@ -10,6 +10,7 @@
 namespace {
 constexpr int kBatchSize = 128;
 constexpr int kContextSize = 4096;
+constexpr int kReplySpaceForLongPrompts = 512;
 
 std::string read_bytes(JNIEnv *env, jbyteArray input) {
     std::string result(env->GetArrayLength(input), '\0');
@@ -57,11 +58,12 @@ int generate(JNIEnv *env, llama_model *model, const std::string &prompt,
     const llama_vocab *vocab = llama_model_get_vocab(model);
     const int capacity = llama_tokenize(vocab, prompt.data(), static_cast<int>(prompt.size()),
                                        nullptr, 0, true, true);
-    if (capacity >= 0 || capacity < -(kContextSize - max_tokens)) return -2;
+    if (capacity >= 0 || kContextSize + capacity < std::min(max_tokens, kReplySpaceForLongPrompts)) return -2;
     std::vector<llama_token> tokens(-capacity);
     const int count = llama_tokenize(vocab, prompt.data(), static_cast<int>(prompt.size()),
                                     tokens.data(), static_cast<int>(tokens.size()), true, true);
     if (count <= 0) return -1;
+    const int reply_tokens = std::min(max_tokens, kContextSize - count);
 
     auto params = llama_context_default_params();
     params.n_ctx = kContextSize;
@@ -96,7 +98,7 @@ int generate(JNIEnv *env, llama_model *model, const std::string &prompt,
 
     std::string pending;
     std::vector<char> piece(128);
-    for (int index = 0; index < max_tokens; ++index) {
+    for (int index = 0; index < reply_tokens; ++index) {
         if (!active()) return 1;
         llama_token token = llama_sampler_sample(sampler.get(), context.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -108,7 +110,7 @@ int generate(JNIEnv *env, llama_model *model, const std::string &prompt,
         if (length < 0) return -1;
         pending.append(piece.data(), length);
         if (!flush_text(env, sink, on_bytes, pending)) return 1;
-        if (index + 1 < max_tokens && llama_decode(context.get(), llama_batch_get_one(&token, 1)) != 0) return -1;
+        if (index + 1 < reply_tokens && llama_decode(context.get(), llama_batch_get_one(&token, 1)) != 0) return -1;
     }
     return 0;
 }

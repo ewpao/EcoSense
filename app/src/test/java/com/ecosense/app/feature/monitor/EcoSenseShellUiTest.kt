@@ -405,16 +405,22 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithText("常用国标参考").assertDoesNotExist()
         composeRule.onNodeWithTag("drawer_campus_map").assertDoesNotExist()
 
-        addLocation("东侧教室", noiseZone = "1")
+        addLocation("东侧教室")
         waitUntil { viewModel.uiState.value.activePoint?.name == "东侧教室" }
         val first = requireNotNull(viewModel.uiState.value.activePoint)
-        assertThat(first.noiseZoneCode).isEqualTo("1")
         composeRule.onNodeWithTag("site_item_${first.id}").assertIsSelected()
+        composeRule.onNodeWithTag("drawer_close").performClick()
+        composeRule.onNodeWithTag("monitor_zone_picker").performScrollTo().performClick()
+        composeRule.onNodeWithTag("monitor_zone_unset").assertIsSelected()
+        composeRule.onNodeWithTag("monitor_zone_1").performScrollTo().performClick()
+        waitUntil { viewModel.uiState.value.activePoint?.noiseZoneCode == "1" }
+        composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("location_edit_${first.id}").performClick()
-        composeRule.onNodeWithTag("location_zone_picker").assertTextContains("1 类", substring = true)
+        composeRule.onNodeWithTag("location_zone_picker").assertDoesNotExist()
         composeRule.onNodeWithTag("location_name_input").performTextReplacement("东侧实验室")
         composeRule.onNodeWithTag("location_save").performClick()
         waitUntil { viewModel.uiState.value.activePoint?.name == "东侧实验室" }
+        assertThat(viewModel.uiState.value.activePoint?.noiseZoneCode).isEqualTo("1")
 
         addLocation("西侧试验位")
         waitUntil { viewModel.uiState.value.points.size == 2 }
@@ -479,15 +485,9 @@ class EcoSenseShellUiTest {
         assertThat(db.measurementDao().count()).isEqualTo(0)
     }
 
-    private fun addLocation(name: String, noiseZone: String? = null) {
+    private fun addLocation(name: String) {
         composeRule.onNodeWithTag("drawer_add_location").performClick()
         composeRule.onNodeWithTag("location_name_input").performTextInput(name)
-        if (noiseZone != null) {
-            composeRule.onNodeWithTag("location_zone_picker").performScrollTo().performClick()
-            composeRule.onNodeWithTag("location_zone_unset").assertIsSelected()
-            composeRule.onNodeWithTag("location_zone_$noiseZone").performScrollTo().performClick()
-            composeRule.onNodeWithTag("location_zone_choices").assertDoesNotExist()
-        }
         composeRule.onNodeWithTag("location_save").performScrollTo().performClick()
         waitUntil { viewModel.uiState.value.points.any { it.name == name } && !viewModel.uiState.value.isManagingLocations }
     }
@@ -706,7 +706,7 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("factor_menu_LIGHT").performClick()
         waitUntil { viewModel.uiState.value.activeFactor == PollutionType.LIGHT }
         composeRule.onNodeWithTag("btn_drawer").performClick()
-        composeRule.onNodeWithTag("drawer_mode_experiments").performClick()
+        composeRule.onNodeWithTag("drawer_mode_experiments_$pointId").performScrollTo().performClick()
         composeRule.onNodeWithTag("location_add_experiment_$pointId").performScrollTo().performClick()
         waitUntil { simulationLab.state.value.inputs != null }
         composeRule.onNodeWithTag("simulation_save").performScrollTo().performClick()
@@ -728,10 +728,12 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("simulation_save").performScrollTo().performClick()
         waitUntil { noiseLab.history.value.size == 2 }
         composeRule.onNodeWithTag("btn_drawer").performClick()
-        composeRule.onNodeWithTag("drawer_mode_records").performClick()
+        composeRule.onNodeWithTag("drawer_zone_$pointId").assertDoesNotExist()
+        composeRule.onNodeWithTag("drawer_mode_records_$pointId").performScrollTo().performClick()
         composeRule.onNodeWithTag("drawer_experiment_${first.id}").assertDoesNotExist()
-        composeRule.onNodeWithTag("drawer_mode_experiments").performClick()
+        composeRule.onNodeWithTag("drawer_mode_experiments_$pointId").performScrollTo().performClick()
         composeRule.onNodeWithTag("drawer_batch_delete").performClick()
+        composeRule.onNodeWithTag("batch_mode_experiments").performScrollTo().performClick()
         composeRule.onNodeWithTag("batch_delete_experiment_${first.id}").performClick()
         composeRule.onNodeWithTag("batch_delete_review").performClick()
         composeRule.onNodeWithTag("batch_delete_confirm").performClick()

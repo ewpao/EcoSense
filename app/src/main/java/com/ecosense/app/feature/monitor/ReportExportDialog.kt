@@ -1,14 +1,13 @@
 package com.ecosense.app.feature.monitor
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +38,7 @@ internal fun ReportExportDialog(
     var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     GlassDialog(if (experiment) "导出实验报告" else "导出监测分析", onDismiss) {
         Text(title, color = colors.text, style = EcoSenseTypography.stationCapsule)
+        Text("文件格式", color = colors.muted, style = EcoSenseTypography.labelXs)
         ExportFormatPicker(listOf(ExportFormat.PDF, ExportFormat.JSON), format) { format = it }
         if (experiment) {
             Text("背景记录 · 可选", color = colors.muted, style = EcoSenseTypography.labelXs)
@@ -63,22 +63,21 @@ internal fun ReportExportDialog(
 
 @Composable
 internal fun ExportFormatPicker(choices: List<ExportFormat>, selected: ExportFormat, onSelect: (ExportFormat) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         choices.forEach { option ->
             GlassDialogButton(option.label, { onSelect(option) }, primary = selected == option,
-                modifier = Modifier.testTag("export_format_${option.name}"))
+                modifier = Modifier.weight(1f).testTag("export_format_${option.name}"))
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExportActions(tag: String, enabled: Boolean, onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        GlassDialogButton("取消", onDismiss)
-        GlassDialogButton("系统分享", { onConfirm(true) }, enabled = enabled, modifier = Modifier.testTag("export_${tag}_share"))
-        GlassDialogButton("保存到文件", { onConfirm(false) }, enabled = enabled, primary = true,
-            modifier = Modifier.testTag("export_${tag}_save"))
+    GlassDialogButton("保存到文件", { onConfirm(false) }, enabled = enabled, primary = true,
+        modifier = Modifier.fillMaxWidth().testTag("export_${tag}_save"))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
+        TextButton(onClick = { onConfirm(true) }, enabled = enabled,
+            modifier = Modifier.weight(1f).testTag("export_${tag}_share")) { Text("系统分享") }
     }
 }

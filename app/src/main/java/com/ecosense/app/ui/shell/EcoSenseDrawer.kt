@@ -56,8 +56,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -79,7 +77,7 @@ import com.ecosense.app.ui.theme.glassSheet
 private data class LocationEditorRequest(val point: MonitoringPoint? = null)
 
 internal data class ManagedLocationItem(
-    val id: String, val title: String, val pointId: String?, val details: String
+    val id: String, val title: String, val pointId: String?, val details: String, val experiment: Boolean = false
 )
 
 @Composable
@@ -94,15 +92,13 @@ internal fun EcoSenseDrawer(
     onSaveLocation: (id: String?, name: String, noiseZone: String, lightZone: String, onSaved: () -> Unit) -> Unit,
     onDeleteLocation: (String) -> Unit,
     onToggleTheme: () -> Unit,
-    onSetLocationZone: (String, String) -> Unit,
     locationItems: List<ManagedLocationItem>,
-    manageExperiments: Boolean,
-    onChangeLocationMode: (Boolean) -> Unit,
     selectedRecordId: String?,
-    onAddRecord: (String) -> Unit,
-    onSelectRecord: (String) -> Unit,
-    onRenameRecord: (String, String, () -> Unit) -> Unit,
-    onDeleteRecord: (String) -> Unit,
+    selectedExperimentId: String?,
+    onAddRecord: (String, Boolean) -> Unit,
+    onSelectRecord: (ManagedLocationItem) -> Unit,
+    onRenameRecord: (ManagedLocationItem, String, () -> Unit) -> Unit,
+    onDeleteRecord: (ManagedLocationItem) -> Unit,
     onOpenBatchDelete: () -> Unit,
     onOpenSettings: () -> Unit,
     onAppreciation: () -> Unit
@@ -121,8 +117,6 @@ internal fun EcoSenseDrawer(
         locationItems.filter { it.pointId !in knownPoints }
     }
     val grouped = remember(locationItems) { locationItems.groupBy { it.pointId } }
-    val itemName = if (manageExperiments) "实验" else "记录"
-    val itemTag = if (manageExperiments) "experiment" else "record"
 
     Row(
         Modifier.fillMaxSize().zIndex(20f)
@@ -168,24 +162,18 @@ internal fun EcoSenseDrawer(
                         onClick = { editor = LocationEditorRequest() }, enabled = !isManagingLocations
                     )
                     DrawerRoundButton(
-                        Icons.Outlined.DeleteSweep, "批量删除$itemName", "drawer_batch_delete",
+                        Icons.Outlined.DeleteSweep, "批量删除", "drawer_batch_delete",
                         onClick = onOpenBatchDelete, enabled = locationItems.isNotEmpty() && !isManagingLocations
                     )
                 }
 
-                Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GlassDialogButton("监测记录", { onChangeLocationMode(false) }, enabled = !isManagingLocations,
-                        primary = !manageExperiments, modifier = Modifier.testTag("drawer_mode_records"))
-                    GlassDialogButton("实验结果", { onChangeLocationMode(true) }, enabled = !isManagingLocations,
-                        primary = manageExperiments, modifier = Modifier.testTag("drawer_mode_experiments"))
-                }
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (points.isEmpty()) {
                         Text(
-                            "添加地点后可为地点保存$itemName",
+                            "添加地点后可保存监测记录和实验结果。",
                             modifier = Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                             color = colors.muted, style = EcoSenseTypography.labelXs
@@ -196,16 +184,14 @@ internal fun EcoSenseDrawer(
                             DrawerLocationGroup(
                                 point = point,
                                 records = grouped[point.id].orEmpty(),
-                                itemName = itemName,
-                                itemTag = itemTag,
                                 selected = point.id == activeSiteId,
                                 selectedRecordId = selectedRecordId,
+                                selectedExperimentId = selectedExperimentId,
                                 enabled = !isManagingLocations,
                                 onSelect = { onSelectSite(point) },
-                                onAdd = { onAddRecord(point.id) },
+                                onAdd = { experimental -> onAddRecord(point.id, experimental) },
                                 onEdit = { editor = LocationEditorRequest(point) },
                                 onDelete = { deleting = point },
-                                onChooseZone = { onSetLocationZone(point.id, it) },
                                 onSelectRecord = onSelectRecord,
                                 onEditRecord = { renamingRecord = it },
                                 onDeleteRecord = { deletingRecord = it }
@@ -218,10 +204,10 @@ internal fun EcoSenseDrawer(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text("未归属地点", Modifier.padding(6.dp), style = EcoSenseTypography.bodyMedium, color = colors.text)
-                            RecordChildren(
-                                unassigned, itemName, itemTag, selectedRecordId, !isManagingLocations,
-                                onSelectRecord, { renamingRecord = it }, { deletingRecord = it }
-                            )
+                            var experimental by rememberSaveable { mutableStateOf(unassigned.all(ManagedLocationItem::experiment)) }
+                            LocationRecords("unassigned", unassigned, selectedRecordId, selectedExperimentId,
+                                !isManagingLocations, onSelectRecord, { renamingRecord = it }, { deletingRecord = it },
+                                experimental) { experimental = it }
                         }
                     }
                 }
@@ -278,6 +264,8 @@ internal fun EcoSenseDrawer(
         }
     }
     renamingRecord?.let { record ->
+        val itemName = if (record.experiment) "实验" else "记录"
+        val itemTag = if (record.experiment) "experiment" else "record"
         var title by remember(record.id) { mutableStateOf(record.title) }
         GlassDialog(title = "编辑${itemName}名称", onDismiss = { if (!isManagingLocations) renamingRecord = null }) {
             OutlinedTextField(
@@ -291,20 +279,22 @@ internal fun EcoSenseDrawer(
                 GlassDialogButton(
                     label = "保存", primary = true, enabled = title.isNotBlank() && !isManagingLocations,
                     modifier = Modifier.testTag("${itemTag}_title_save"),
-                    onClick = { onRenameRecord(record.id, title) { renamingRecord = null } }
+                    onClick = { onRenameRecord(record, title) { renamingRecord = null } }
                 )
             }
         }
     }
     deletingRecord?.let { record ->
-        GlassDialog(title = "删除这${if (manageExperiments) "项" else "条"}$itemName？", onDismiss = { deletingRecord = null }) {
-            Text("将删除「${record.title}」及其${if (manageExperiments) "参数与结果" else "采集读数"}。")
+        val itemName = if (record.experiment) "实验" else "记录"
+        val itemTag = if (record.experiment) "experiment" else "record"
+        GlassDialog(title = "删除这${if (record.experiment) "项" else "条"}$itemName？", onDismiss = { deletingRecord = null }) {
+            Text("将删除「${record.title}」及其${if (record.experiment) "参数与结果" else "采集读数"}。")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 GlassDialogButton("取消", { deletingRecord = null })
                 GlassDialogButton(
                     label = "删除", primary = true, enabled = !isManagingLocations,
                     modifier = Modifier.testTag("${itemTag}_confirm_delete"),
-                    onClick = { onDeleteRecord(record.id); deletingRecord = null }
+                    onClick = { onDeleteRecord(record); deletingRecord = null }
                 )
             }
         }
@@ -325,22 +315,26 @@ private fun DrawerRoundButton(
 private fun DrawerLocationGroup(
     point: MonitoringPoint,
     records: List<ManagedLocationItem>,
-    itemName: String,
-    itemTag: String,
     selected: Boolean,
     selectedRecordId: String?,
+    selectedExperimentId: String?,
     enabled: Boolean,
     onSelect: () -> Unit,
-    onAdd: () -> Unit,
+    onAdd: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onChooseZone: (String) -> Unit,
-    onSelectRecord: (String) -> Unit,
+    onSelectRecord: (ManagedLocationItem) -> Unit,
     onEditRecord: (ManagedLocationItem) -> Unit,
     onDeleteRecord: (ManagedLocationItem) -> Unit
 ) {
     val colors = EcoSenseTheme.colors
     var expanded by rememberSaveable(point.id) { mutableStateOf(selected) }
+    var experiments by rememberSaveable(point.id) {
+        mutableStateOf(records.isNotEmpty() && records.all(ManagedLocationItem::experiment))
+    }
+    val experimentCount = records.count(ManagedLocationItem::experiment)
+    val itemName = if (experiments) "实验" else "记录"
+    val itemTag = if (experiments) "experiment" else "record"
     Column(
         Modifier.fillMaxWidth().glassCard(selected = selected, cornerRadius = EcoSenseRadii.MenuItem)
             .padding(horizontal = 5.dp, vertical = 4.dp),
@@ -351,7 +345,7 @@ private fun DrawerLocationGroup(
                 .testTag("location_expand_${point.id}")) {
                 Icon(
                     if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                    if (expanded) "折叠$itemName" else "展开$itemName",
+                    if (expanded) "折叠地点内容" else "展开地点内容",
                     Modifier.size(17.dp), tint = colors.muted
                 )
             }
@@ -363,10 +357,10 @@ private fun DrawerLocationGroup(
             ) {
                 Text(point.name, style = EcoSenseTypography.bodyMedium, color = colors.text,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val counter = if (itemTag == "experiment") "项" else "条"
-                Text("${records.size} $counter$itemName", color = colors.muted, style = EcoSenseTypography.labelXs)
+                Text("${records.size - experimentCount} 条监测 · $experimentCount 项实验",
+                    color = colors.muted, style = EcoSenseTypography.labelXs)
             }
-            IconButton(onClick = onAdd, enabled = enabled, modifier = Modifier.size(36.dp)
+            IconButton(onClick = { onAdd(experiments) }, enabled = enabled, modifier = Modifier.size(36.dp)
                 .testTag("location_add_${itemTag}_${point.id}")) {
                 Icon(Icons.Outlined.Add, "为 ${point.name} 新增$itemName", Modifier.size(17.dp), tint = colors.text)
             }
@@ -380,12 +374,42 @@ private fun DrawerLocationGroup(
             }
         }
         if (expanded) {
-            if (itemTag == "record") NoiseZoneSelector(
-                point.noiseZoneCode, onChooseZone, Modifier.padding(horizontal = 4.dp),
-                enabled = enabled, tag = "drawer_zone_${point.id}"
-            )
-            RecordChildren(records, itemName, itemTag, selectedRecordId, enabled, onSelectRecord, onEditRecord, onDeleteRecord)
+            LocationRecords(point.id, records, selectedRecordId, selectedExperimentId, enabled,
+                onSelectRecord, onEditRecord, onDeleteRecord, experiments) { experiments = it }
         }
+    }
+}
+
+@Composable
+private fun LocationRecords(
+    pointKey: String,
+    items: List<ManagedLocationItem>,
+    selectedRecordId: String?,
+    selectedExperimentId: String?,
+    enabled: Boolean,
+    onSelect: (ManagedLocationItem) -> Unit,
+    onEdit: (ManagedLocationItem) -> Unit,
+    onDelete: (ManagedLocationItem) -> Unit,
+    experiments: Boolean,
+    onChangeMode: (Boolean) -> Unit
+) {
+    val visible = remember(items, experiments) { items.filter { it.experiment == experiments } }
+    val colors = EcoSenseTheme.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        GlassDialogButton("监测记录", { onChangeMode(false) }, Modifier.weight(1f)
+            .testTag("drawer_mode_records_$pointKey"), enabled = enabled, primary = !experiments)
+        GlassDialogButton("实验结果", { onChangeMode(true) }, Modifier.weight(1f)
+            .testTag("drawer_mode_experiments_$pointKey"), enabled = enabled, primary = experiments)
+    }
+    if (visible.isEmpty()) {
+        Text(if (experiments) "暂无实验结果" else "暂无监测记录",
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = EcoSenseTypography.labelXs, color = colors.muted)
+    } else key(experiments) {
+        RecordChildren(visible, if (experiments) "实验" else "记录",
+            if (experiments) "experiment" else "record", if (experiments) selectedExperimentId else selectedRecordId,
+            enabled, onSelect, onEdit, onDelete)
     }
 }
 
@@ -396,28 +420,22 @@ private fun RecordChildren(
     itemTag: String,
     selectedRecordId: String?,
     enabled: Boolean,
-    onSelect: (String) -> Unit,
+    onSelect: (ManagedLocationItem) -> Unit,
     onEdit: (ManagedLocationItem) -> Unit,
     onDelete: (ManagedLocationItem) -> Unit
 ) {
     val colors = EcoSenseTheme.colors
     var visibleCount by rememberSaveable { mutableStateOf(20) }
     val visible = records.take(visibleCount)
-    visible.forEachIndexed { index, record ->
+    visible.forEach { record ->
         key(record.id) {
             Row(
-                Modifier.fillMaxWidth().drawBehind {
-                    val x = 8.dp.toPx()
-                    val y = size.height / 2
-                    drawLine(colors.muted.copy(alpha = 0.32f), Offset(x, 0f),
-                        Offset(x, if (index == visible.lastIndex) y else size.height + 4.dp.toPx()), 1.dp.toPx())
-                    drawLine(colors.muted.copy(alpha = 0.32f), Offset(x, y), Offset(17.dp.toPx(), y), 1.dp.toPx())
-                }.padding(start = 17.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp)
                     .glassCard(selected = record.id == selectedRecordId, cornerRadius = EcoSenseRadii.MenuItem),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
-                    Modifier.weight(1f).clickable(enabled = enabled, role = Role.Button) { onSelect(record.id) }
+                    Modifier.weight(1f).clickable(enabled = enabled, role = Role.Button) { onSelect(record) }
                         .testTag("drawer_${itemTag}_${record.id}").padding(start = 9.dp, top = 8.dp, bottom = 8.dp)
                 ) {
                     Text(record.title, style = EcoSenseTypography.bodyMedium, color = colors.text,
@@ -451,7 +469,6 @@ private fun LocationEditor(
 ) {
     val colors = EcoSenseTheme.colors
     var name by remember(point?.id) { mutableStateOf(point?.name.orEmpty()) }
-    var zone by remember(point?.id) { mutableStateOf(point?.noiseZoneCode.orEmpty()) }
     var lightZone by remember(point?.id) { mutableStateOf(point?.lightZoneCode.orEmpty()) }
     var showLightZones by remember { mutableStateOf(false) }
     val cleanName = name.trim()
@@ -477,7 +494,6 @@ private fun LocationEditor(
             supportingText = if (duplicate) ({ Text("已有同名地点") }) else null,
             modifier = Modifier.fillMaxWidth().testTag("location_name_input")
         )
-        NoiseZoneSelector(zone, { zone = it }, enabled = !isSaving, tag = "location_zone")
         GlassDialogButton("光环境分区 · ${LIGHT_ZONE_LABELS[lightZone] ?: "未指定"}",
             { showLightZones = !showLightZones }, enabled = !isSaving,
             modifier = Modifier.fillMaxWidth().testTag("location_light_zone_picker"))
@@ -491,7 +507,7 @@ private fun LocationEditor(
             GlassDialogButton("取消", onDismiss, enabled = !isSaving)
             GlassDialogButton(
                 label = if (isSaving) "保存中…" else "保存",
-                onClick = { onSave(cleanName, zone, lightZone) },
+                onClick = { onSave(cleanName, point?.noiseZoneCode.orEmpty(), lightZone) },
                 enabled = cleanName.isNotEmpty() && !duplicate && !isSaving,
                 primary = true,
                 modifier = Modifier.testTag("location_save")

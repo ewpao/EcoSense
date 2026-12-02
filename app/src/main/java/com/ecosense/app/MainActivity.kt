@@ -47,6 +47,7 @@ import com.ecosense.app.feature.advisor.AiAdvisorViewModel
 import com.ecosense.app.feature.advisor.AiConnectionDialog
 import com.ecosense.app.feature.advisor.AiRecordPickerDialog
 import com.ecosense.app.feature.advisor.AiSendPreviewDialog
+import com.ecosense.app.feature.advisor.ByokConnectionDialog
 import com.ecosense.app.feature.advisor.ConversationManagerDialog
 import com.ecosense.app.feature.advisor.GovernanceGuideDialog
 import com.ecosense.app.feature.advisor.ReferenceLibraryDialog
@@ -79,7 +80,6 @@ import com.ecosense.app.feature.monitor.TeachingSimulation
 import com.ecosense.app.feature.monitor.exportDocumentIntent
 import com.ecosense.app.feature.monitor.fileShareIntent
 import com.ecosense.app.ui.shell.EcoSenseShell
-import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.shell.ManagedLocationItem
 import com.ecosense.app.ui.shell.EcoSenseTab
 import com.ecosense.app.ui.shell.FEEDBACK_EMAIL
@@ -180,7 +180,7 @@ internal fun EcoSenseRoute(
     var governanceOpen by rememberSaveable { mutableStateOf(false) }
     var preferExperimentAnalysis by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var selectedExperimentId by rememberSaveable { mutableStateOf<String?>(null) }
-    var manageExperiments by rememberSaveable { mutableStateOf(false) }
+    var deleteExperimentMode by rememberSaveable { mutableStateOf(false) }
     var openExperiment by rememberSaveable { mutableStateOf(false) }
     var newSimulationTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
@@ -211,10 +211,10 @@ internal fun EcoSenseRoute(
         (preferExperimentAnalysis == true && (noiseFactor || simulationScope != null))
     val showExperimentAnalysis = experimentsAvailable && (preferExperimentAnalysis ?: factorRecords.isEmpty())
     val selectedExperiment = factorExperiments.firstOrNull { it.id == selectedExperimentId } ?: factorExperiments.firstOrNull()
-    val locationItems = remember(records, experimentHistory, manageExperiments) {
-        if (manageExperiments) experimentHistory.map {
-            ManagedLocationItem(it.id, it.title, it.pointId, "${it.pollutionType.labelZh} · 教学模拟")
-        } else records.map {
+    val locationItems = remember(records, experimentHistory) {
+        experimentHistory.map {
+            ManagedLocationItem(it.id, it.title, it.pointId, "${it.pollutionType.labelZh} · 教学模拟", experiment = true)
+        } + records.map {
             ManagedLocationItem(it.id, it.displayTitle(), it.pointId, "${it.pollutionType.labelZh} · ${it.sourceLabel()}")
         }
     }
@@ -325,14 +325,12 @@ internal fun EcoSenseRoute(
         activeFactor = uiState.activeFactor,
         heroStatus = uiState.heroEvaluation.status,
         locationItems = locationItems,
-        manageExperiments = manageExperiments,
-        onChangeLocationMode = { manageExperiments = it },
-        selectedRecordId = if (manageExperiments) selectedExperiment?.id else uiState.analysisRecordId,
+        selectedRecordId = uiState.analysisRecordId,
+        selectedExperimentId = selectedExperiment?.id,
         toastMessage = uiState.toastMessage,
         onSelectTab = viewModel::selectTab,
         onSelectSite = { point ->
             newSimulationTarget = null
-            if (uiState.activeTab == EcoSenseTab.ANALYSIS) preferExperimentAnalysis = manageExperiments
             viewModel.selectPoint(point.id)
         },
         onSelectFactor = { factor ->
@@ -342,9 +340,8 @@ internal fun EcoSenseRoute(
         isManagingLocations = uiState.isManagingLocations,
         onSaveLocation = viewModel::saveLocation,
         onDeleteLocation = viewModel::deleteLocation,
-        onSetLocationZone = viewModel::setNoiseZone,
-        onAddRecord = { pointId ->
-            if (manageExperiments) {
+        onAddRecord = { pointId, experimental ->
+            if (experimental) {
                 if (simulationLab != null && simulationScope != null) {
                     newSimulationTarget = simulationScope.copy(pointId = pointId).key
                 } else {
@@ -356,9 +353,10 @@ internal fun EcoSenseRoute(
                 viewModel.selectTab(EcoSenseTab.MONITOR)
             } else viewModel.addRecordAt(pointId)
         },
-        onSelectRecord = { id ->
+        onSelectRecord = { item ->
+            val id = item.id
             newSimulationTarget = null
-            if (manageExperiments) experimentHistory.firstOrNull { it.id == id }?.let {
+            if (item.experiment) experimentHistory.firstOrNull { it.id == id }?.let {
                 selectedExperimentId = it.id
                 preferExperimentAnalysis = true
                 viewModel.selectFactor(it.pollutionType)
@@ -369,17 +367,18 @@ internal fun EcoSenseRoute(
                 viewModel.selectRecord(it)
             }
         },
-        onRenameRecord = { id, title, onSaved ->
+        onRenameRecord = { item, title, onSaved ->
+            val id = item.id
             val name = title.trim()
-            if (!manageExperiments) viewModel.renameRecord(id, name, onSaved)
+            if (!item.experiment) viewModel.renameRecord(id, name, onSaved)
             else if (noiseLab != null && name.length in 1..60) viewModel.manageLocations("实验改名失败，请重试") {
                 check(noiseLab.rename(id, name))
                 onSaved()
                 viewModel.showToast("实验已改名")
             }
         },
-        onDeleteRecord = { id ->
-            if (manageExperiments) deleteExperiments(setOf(id)) {} else viewModel.deleteRecord(id)
+        onDeleteRecord = { item ->
+            if (item.experiment) deleteExperiments(setOf(item.id)) {} else viewModel.deleteRecord(item.id)
         },
         onOpenBatchDelete = { batchDeleteOpen = true },
         onOpenSettings = { systemSettingsOpen = true },
@@ -418,21 +417,22 @@ internal fun EcoSenseRoute(
             }
             experimentPlanPicker?.let { request -> ExperimentPlanDialog(request) { experimentPlanPicker = null } }
             if (governanceOpen) GovernanceGuideDialog(uiState.activeFactor, advisor.referenceLibrary,
-                aiState.onDevice && !aiState.historyLoading, onAsk = { draft ->
+                aiState.onDevice && !aiState.historyLoading && !aiState.busy && aiState.conversationMatchesConnection, onAsk = { draft ->
                     advisor.editDraft(draft)
                     governanceOpen = false
                     viewModel.selectTab(EcoSenseTab.ADVISOR)
                 }, onDismiss = { governanceOpen = false })
             if (batchDeleteOpen) {
                 BatchDeleteRecordsDialog(
-                    sessions = locationItems,
+                    sessions = locationItems.filter { it.experiment == deleteExperimentMode },
                     points = uiState.points,
-                    experiments = manageExperiments,
+                    experiments = deleteExperimentMode,
+                    onChangeMode = { deleteExperimentMode = it },
                     isDeleting = uiState.isManagingLocations,
                     onDismiss = { batchDeleteOpen = false },
                     onDelete = { ids ->
                         val onDeleted = { batchDeleteOpen = false }
-                        if (manageExperiments) deleteExperiments(ids, onDeleted)
+                        if (deleteExperimentMode) deleteExperiments(ids, onDeleted)
                         else viewModel.deleteRecords(ids, onDeleted)
                     }
                 )
@@ -440,6 +440,7 @@ internal fun EcoSenseRoute(
             if (systemSettingsOpen) {
                 SystemSettingsDialog(
                     aiOnDevice = aiState.onDevice,
+                    aiByokAvailable = aiState.byokAvailable,
                     onDismiss = { systemSettingsOpen = false },
                     onOpenAiConnection = {
                         systemSettingsOpen = false
@@ -466,10 +467,13 @@ internal fun EcoSenseRoute(
                 )
             }
             if (aiConnectionOpen) {
-                AiConnectionDialog(aiState, advisor::saveCredential, advisor::clearCredential, advisor::testConnection) {
+                val dismiss = {
                     aiConnectionOpen = false
                     systemSettingsOpen = true
                 }
+                if (aiState.byokAvailable) ByokConnectionDialog(aiState, advisor::saveByok, advisor::setByokEnabled,
+                    advisor::clearByok, advisor::testConnection, dismiss)
+                else AiConnectionDialog(aiState, advisor::saveCredential, advisor::clearCredential, advisor::testConnection, dismiss)
             }
             if (conversationsOpen) ConversationManagerDialog(
                 aiState,
@@ -501,8 +505,8 @@ internal fun EcoSenseRoute(
                 onDismiss = { libraryOpen = false }
             )
             if (aiRecordPicker) {
-                AiRecordPickerDialog(records, uiState.points, aiState.selectedIds, experimentHistory,
-                    aiState.selectedExperimentIds, aiState.onDevice, onPick = { ids, experimental ->
+                AiRecordPickerDialog(records, uiState.points, experimentHistory, aiState,
+                    onSetWebSearch = advisor::setWebSearch, onPick = { ids, experimental ->
                         if (experimental) advisor.selectExperiments(ids) else advisor.selectRecords(ids)
                         aiRecordPicker = false
                     }, onDismiss = { aiRecordPicker = false })
@@ -577,6 +581,7 @@ internal fun EcoSenseRoute(
                         point = uiState.activePoint,
                         openRequested = openExperiment,
                         onOpened = { openExperiment = false },
+                        onOpenGuide = { governanceOpen = true },
                         title = when {
                             noiseFactor && noiseLab != null -> "噪声治理实验"
                             simulationLab != null && simulationScope != null -> "${uiState.activeFactor.labelZh}治理实验"
@@ -617,7 +622,6 @@ internal fun EcoSenseRoute(
                                     history = history)
                             } else history()
                         }
-                        GlassDialogButton("治理助手", { governanceOpen = true }, modifier = Modifier.testTag("governance_open"))
                     }
                 }
             }
@@ -649,15 +653,13 @@ internal fun EcoSenseRoute(
                 }
             )
             EcoSenseTab.ADVISOR -> AiAdvisorScreen(
-                state = aiState, records = records, padding = contentPadding,
+                state = aiState, padding = contentPadding,
                 references = advisor.referenceLibrary,
                 onReference = showReference,
                 onPickRecords = { aiRecordPicker = true },
-                onDetach = { advisor.selectRecords(emptyList()) },
                 onEdit = advisor::editDraft,
                 onSend = advisor::prepareSend,
-                onStop = advisor::stop,
-                experiments = experimentHistory
+                onStop = advisor::stop
             )
         }
     }

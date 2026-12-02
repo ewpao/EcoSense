@@ -6,13 +6,13 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 下载和安装
 
-打开 [v0.4.0-alpha.8 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.4.0-alpha.8)，在 **Assets** 中下载 `EcoSense-v0.4.0-alpha.8.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
+打开 [v0.5.0 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.5.0)，在 **Assets** 中下载 `EcoSense-v0.5.0.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
 
 | 安装项目 | 要求 |
 | --- | --- |
 | Android 版本 | 64 位 Android 8.0（API 26）或更高，支持 `arm64-v8a` 和 `x86_64` |
 | 应用包名 | `com.ecosense.app` |
-| 安装包 | 调试签名预发布 APK，版本号 `0.4.0-alpha.8`，构建号 `21` |
+| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.0`，构建号 `24` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
 安装包内含约 192 MB 的模型文件，首次加载还需要约 192 MB 的可用存储空间。
@@ -48,7 +48,7 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 例如 85 dB 在 1 m，接收距离 10 m 时为 65 dB。启用 10 dB 插入损失后为 55 dB。模型假设为理想自由声场点声源与指定的屏障插入损失。
 
-实验保存到当前地点。侧栏在「监测记录」与「实验结果」之间切换，使用同样的新增、打开、改名、删除和批量删除入口。旧版实验和已删除地点的实验可在「未归属地点」查看。
+实验保存到当前地点。展开侧栏的地点卡片，可在卡片内切换「监测记录」和「实验结果」。卡片右侧的加号新增当前类别，批量删除可在弹窗里切换类别。声环境功能区在监测页选择。旧版实验和已删除地点的实验可在「未归属地点」查看。
 
 ## 二期 · 监测与分析
 
@@ -72,9 +72,9 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 保存方案后，可从侧栏按地点管理，也可从「已保存方案」重开。「分析 → 实验结果」展示保存时的参数和指标，可导出包含对应曲线的 PDF。问询输入框的加号可关联这些实验。工作台中的历史对比使用监测记录，模型结果标为教学模拟。
 
-## 四期 · 治理助手与课程报告
+## 治理资料与课程报告
 
-在监测页的实验卡打开「治理助手」，可按当前因子和场景关键词查阅本地五段式建议。内容依次覆盖污染源控制、传播途径控制、接收端防护、适用条件和效果评价方法。点「用端侧 AI 解释」会将该条目的问题带到问询页，按发送后由手机生成补充解释。
+在监测页展开实验卡，点顶部的「治理资料」，可按当前因子和场景关键词查阅本地五段式建议。内容依次覆盖污染源控制、传播途径控制、接收端防护、适用条件和效果评价方法。点「用端侧 AI 解释」会将该条目的问题带到问询页，按发送后由手机生成补充解释。
 
 在「分析 → 实验结果」选中方案，点右上角导出按钮，可勾选同地点、同因子的监测记录作为报告背景。以噪声实验为例，治理前为 66 dB(A)，设置 8 dB 的屏障插入损失，模型预测为 58 dB(A)。若复测为 60 dB(A)，报告会分别显示预测降幅 8 dB 和实测降幅 6 dB，以及测量来源。
 
@@ -120,11 +120,23 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 打开底栏「问询」，从胶囊输入框提问，或点下方的快捷题。问询支持中文流式回复、停止和重试。右上角「对话管理」可新建、打开、重命名和删除对话，历史保存在手机上。在「系统设置 → 端侧 AI」可以测试内置模型是否可加载。
 
-点输入框左侧加号，在「监测记录」或「实验结果」里选择 1–3 项。确认窗用 `R1` 表示记录、用 `E1` 表示实验，展示本轮摘要。切换关联范围会开启新的对话上下文，同一范围最多带入最近四轮。多条监测记录比较要求相同的因子、指标和单位。
+点输入框左侧加号，在「监测记录」或「实验结果」里选择 1–3 项。发送前可预览以 `R1` 表示的监测摘要。选好实验后可直接发送，端侧 AI 使用 `E1` 引用实验。切换关联范围会开启新的对话上下文，同一范围最多带入最近四轮。多条监测记录比较要求相同的因子、指标和单位。
 
 右上角「资料库」可按污染因子阅读 11 份标准与技术资料摘要、8 份计算模板和 5 份教学实验方案。实验方案包含器材、布点、操作、数据处理和适用条件，可离线阅读或在问询中调出。常见计算题可直接写上数值及单位。 [标准资料](app/src/main/assets/advisor_references.json) · [计算模板](app/src/main/assets/advisor_calculations.json) · [教学实验方案](app/src/main/assets/advisor_experiments.json)
 
 内置权重为 `MNN-Pocket-0.3B-Instruct-Q4_1.gguf`，使用 llama.cpp b12800 的 Android CPU 推理组件。模型和运行库的许可证已随安装包附带。 [模型文件与许可证](https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-GGUF) · [llama.cpp b12800](https://github.com/ggml-org/llama.cpp/releases/tag/b12800)
+
+## 自带 API Key
+
+在「系统设置 → AI 连接 → 配置 API Key」填写供应商的 **HTTPS Base URL**、模型 ID 和 API Key，再点「保存并启用」。支持返回 SSE 的 OpenAI 兼容 Chat Completions。Base URL 可填供应商给出的 API 根地址，也可填完整的 `/chat/completions` 地址。使用百炼时，从业务空间复制对应地域的端点和已开通的模型 ID。 [百炼兼容 Chat API](https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions)
+
+首次打开配置会预填 DeepSeek 官方地址 `https://api.deepseek.com` 和模型 `deepseek-flash`，填入自己的 Key 即可启用。在已填写其他服务时，可点「填入 DeepSeek 默认值」回到预设。官方 DeepSeek 接口使用非思考模式回复。 [DeepSeek 接入文档](https://api-docs.deepseek.com/en/) · [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
+
+默认使用端侧问询。API 问询由手机直连所配置的服务，只有主动发问或点「测试 API」时发起调用。测试会发送一条简短消息，费用与限额按供应商账号计算。API Key 使用 Android Keystore 支持的加密存储，可在同一入口切回端侧或清除。 [Android Keystore](https://developer.android.com/privacy-and-security/keystore)
+
+切换模式或更换配置会开启独立对话。API 问询仅带入同一对话的最近四轮。关联监测记录时，确认页会显示接收地址、化名摘要与本轮发送内容。实验解读、分析页 AI 报告和 AI Excel 导入使用端侧模型。
+
+端侧和 API 问询的单轮回答上限为 1,024 token。启用 DeepSeek 官方 `deepseek-flash` 连接后，可从问询输入框左侧的「＋」开启「网页搜索」，例如询问「请搜索生态环境部发布的 GB 3096 原文」。DeepSeek 按问题决定是否执行搜索，引用的网页会显示在回复下方，点标题可打开原文。开关初始关闭，新建或切换对话后可重新开启。关联记录时，搜索请求仍需在化名摘要预览中确认。 [DeepSeek 网页搜索文档](https://api-docs.deepseek.com/guides/web_tools/#chat-completions-api)
 
 ## 分析报告与 PDF
 
@@ -132,7 +144,7 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 在「实验结果」中选中一次实验后，右上角改为导出该实验的 PDF。报告列出地点、治理前后数值、模型、已保存参数、对比曲线和模拟评价。
 
-PDF 采用 A4 版式并嵌入中文字体，可跨页显示长报告。问询、报告和 Excel 映射均在手机上推理，评价结论由本机规则计算。 [PDFBox Android](https://github.com/TomRoush/PdfBox-Android) · [Noto Sans SC 字体许可](app/src/main/assets/fonts/NotoSansSC-OFL.txt)
+PDF 采用 A4 版式并嵌入中文字体，可跨页显示长报告。报告和 Excel 映射在手机上推理，评价结论由本机规则计算。 [PDFBox Android](https://github.com/TomRoush/PdfBox-Android) · [Noto Sans SC 字体许可](app/src/main/assets/fonts/NotoSansSC-OFL.txt)
 
 ## 技术栈与架构
 
@@ -170,7 +182,7 @@ app/src/main/java/com/ecosense/app/
 .\gradlew.bat assembleDebug lintDebug testDebugUnitTest --continue
 ```
 
-准备脚本将模型和固定版本的 llama.cpp 源码放到 `.local/offline-ai`，Gradle 打包时会复核模型的 SHA‑256。Windows 下的 Robolectric 测试有一项既有的 `FileProvider` 路径用例失败，详见 [开发进度](PROGRESS.md)。
+准备脚本将模型和固定版本的 llama.cpp 源码放到 `.local/offline-ai`，Gradle 打包时会复核模型的 SHA‑256。可运行 `gradlew.bat :app:testDebugUnitTest :app:lintDebug` 检查 Android 本地测试和静态分析。
 
 ## 许可证
 

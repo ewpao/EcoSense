@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.DataInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.KeyStore
@@ -22,32 +23,50 @@ internal interface AiCredentialStore {
 }
 
 internal class KeystoreAiCredentialStore(context: Context) : AiCredentialStore {
-    private val file = AtomicFile(File(context.applicationContext.noBackupFilesDir, "eco-ai-invite.v1"))
+    private val vault = EncryptedAiFile(context, "eco-ai-invite.v1", "ecosense-ai-invite", maxPlainBytes = 47)
 
-    override suspend fun read(): String? = withContext(Dispatchers.IO) {
-        val input = try { file.openRead() } catch (_: FileNotFoundException) { return@withContext null }
-        val token = DataInputStream(input).use { data ->
-            check(data.readUnsignedByte() == FORMAT)
-            val iv = ByteArray(12).also(data::readFully)
-            val ciphertext = ByteArray(63).also(data::readFully)
-            check(data.read() == -1)
-            val key = loadKeystore().getKey(KEY_ALIAS, null) as? SecretKey ?: error("Credential key unavailable")
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
-            String(cipher.doFinal(ciphertext), Charsets.US_ASCII)
-        }
-        check(aiCredentialPattern.matches(token))
-        token
+    override suspend fun read(): String? = vault.read()?.toString(Charsets.US_ASCII)?.also {
+        check(aiCredentialPattern.matches(it))
     }
 
-    override suspend fun save(token: String) = withContext(Dispatchers.IO) {
+    override suspend fun save(token: String) {
         require(aiCredentialPattern.matches(token))
-        val key = loadKeystore().getKey(KEY_ALIAS, null) as? SecretKey ?: generateKey()
+        vault.save(token.toByteArray(Charsets.US_ASCII))
+    }
+
+    override suspend fun clear() = vault.clear()
+}
+
+internal class EncryptedAiFile(context: Context, name: String, private val keyAlias: String, private val maxPlainBytes: Int) {
+    private val file = AtomicFile(File(context.applicationContext.noBackupFilesDir, name))
+
+    suspend fun read(): ByteArray? = withContext(Dispatchers.IO) {
+        val input = try { file.openRead() } catch (_: FileNotFoundException) { return@withContext null }
+        DataInputStream(input).use { data ->
+            check(data.readUnsignedByte() == FORMAT)
+            val iv = ByteArray(12).also(data::readFully)
+            val encrypted = ByteArrayOutputStream()
+            val buffer = ByteArray(1_024)
+            while (true) {
+                val count = data.read(buffer)
+                if (count == -1) break
+                check(encrypted.size() + count <= maxPlainBytes + 16)
+                encrypted.write(buffer, 0, count)
+            }
+            val key = loadKeystore().getKey(keyAlias, null) as? SecretKey ?: error("Credential key unavailable")
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            cipher.doFinal(encrypted.toByteArray())
+        }
+    }
+
+    suspend fun save(payload: ByteArray) = withContext(Dispatchers.IO) {
+        require(payload.size <= maxPlainBytes)
+        val key = loadKeystore().getKey(keyAlias, null) as? SecretKey ?: generateKey()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
         check(cipher.iv.size == 12)
-        val encoded = cipher.doFinal(token.toByteArray(Charsets.US_ASCII))
-        check(encoded.size == 63)
+        val encoded = cipher.doFinal(payload)
         val out = file.startWrite()
         try {
             out.write(FORMAT)
@@ -60,7 +79,7 @@ internal class KeystoreAiCredentialStore(context: Context) : AiCredentialStore {
         }
     }
 
-    override suspend fun clear() = withContext(Dispatchers.IO) {
+    suspend fun clear() = withContext(Dispatchers.IO) {
         file.delete()
     }
 
@@ -69,7 +88,7 @@ internal class KeystoreAiCredentialStore(context: Context) : AiCredentialStore {
     private fun generateKey(): SecretKey = KeyGenerator
         .getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         .apply {
-            init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -78,7 +97,6 @@ internal class KeystoreAiCredentialStore(context: Context) : AiCredentialStore {
         .generateKey()
 
     private companion object {
-        const val KEY_ALIAS = "ecosense-ai-invite"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val FORMAT = 1
     }

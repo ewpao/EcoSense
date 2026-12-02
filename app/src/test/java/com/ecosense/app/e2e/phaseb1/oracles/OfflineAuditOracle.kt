@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 
 /**
  * Reusable offline-first & privacy compliance oracle verifying:
- * - The package declares no Internet or network-state permissions.
+ * - The package supports HTTPS AI and declares no network-state permissions.
  * - Room database contains all 7 required tables and zero BLOB/raw-PCM columns.
  * - Baseline seeded rows strictly use DataSource.SIMULATION (never DataSource.SENSOR).
  * - Monitoring sessions never flood the measurements table with raw audio PCM samples.
@@ -29,7 +29,6 @@ object OfflineAuditOracle {
     )
 
     private val FORBIDDEN_NETWORK_PERMISSIONS: Set<String> = setOf(
-        "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.ACCESS_WIFI_STATE"
     )
@@ -41,6 +40,7 @@ object OfflineAuditOracle {
             PackageManager.GET_PERMISSIONS
         )
         val requested = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        assertTrue("Optional HTTPS AI requires INTERNET", "android.permission.INTERNET" in requested)
         for (forbidden in FORBIDDEN_NETWORK_PERMISSIONS) {
             assertFalse(
                 "Offline-first violation: manifest requests forbidden permission $forbidden",
@@ -52,6 +52,7 @@ object OfflineAuditOracle {
     fun assertOfflineManifest(manifestFile: File) {
         assertTrue("Manifest file must exist: ${manifestFile.absolutePath}", manifestFile.exists())
         val xml = manifestFile.readText(Charsets.UTF_8)
+        assertTrue("Manifest declares the HTTPS AI network permission", xml.contains("\"android.permission.INTERNET\""))
         assertTrue("Cleartext traffic must be disabled", xml.contains("android:usesCleartextTraffic=\"false\""))
         for (forbidden in FORBIDDEN_NETWORK_PERMISSIONS) {
             assertFalse(

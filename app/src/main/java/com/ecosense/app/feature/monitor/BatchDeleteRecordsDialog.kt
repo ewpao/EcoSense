@@ -31,12 +31,13 @@ internal fun BatchDeleteRecordsDialog(
     experiments: Boolean,
     isDeleting: Boolean,
     onDismiss: () -> Unit,
+    onChangeMode: (Boolean) -> Unit,
     onDelete: (Set<String>) -> Unit
 ) {
     val colors = EcoSenseTheme.colors
     val locationNames = remember(points) { points.associate { it.id to it.name } }
     val allIds = remember(sessions) { sessions.mapTo(linkedSetOf()) { it.id } }
-    var selection by remember { mutableStateOf(emptySet<String>()) }
+    var selection by remember(experiments) { mutableStateOf(emptySet<String>()) }
     var confirming by remember { mutableStateOf(false) }
     val selectedIds = selection.intersect(allIds)
     val canDelete = selectedIds.isNotEmpty() && !isDeleting
@@ -66,6 +67,12 @@ internal fun BatchDeleteRecordsDialog(
                 )
             }
         } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassDialogButton("监测记录", { onChangeMode(false) }, Modifier.weight(1f)
+                    .testTag("batch_mode_records"), enabled = !isDeleting, primary = !experiments)
+                GlassDialogButton("实验结果", { onChangeMode(true) }, Modifier.weight(1f)
+                    .testTag("batch_mode_experiments"), enabled = !isDeleting, primary = experiments)
+            }
             if (sessions.isEmpty()) {
                 Text("暂无可删除的$noun。", style = EcoSenseTypography.bodyMedium, color = colors.muted)
             } else {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -114,17 +116,17 @@ internal fun AiConnectionDialog(
 internal fun AiRecordPickerDialog(
     records: List<MonitoringSession>,
     points: List<MonitoringPoint>,
-    initialIds: List<String>,
     experiments: List<Experiment>,
-    initialExperimentIds: List<String>,
-    allowExperiments: Boolean,
+    state: AiAdvisorState,
+    onSetWebSearch: (Boolean) -> Unit,
     onPick: (List<String>, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = EcoSenseTheme.colors
-    var showExperiments by rememberSaveable { mutableStateOf(initialExperimentIds.isNotEmpty()) }
-    var selectedRecords by rememberSaveable { mutableStateOf(ArrayList(initialIds)) }
-    var selectedExperiments by rememberSaveable { mutableStateOf(ArrayList(initialExperimentIds)) }
+    val allowExperiments = state.onDevice
+    var showExperiments by rememberSaveable { mutableStateOf(state.selectedExperimentIds.isNotEmpty()) }
+    var selectedRecords by rememberSaveable { mutableStateOf(ArrayList(state.selectedIds)) }
+    var selectedExperiments by rememberSaveable { mutableStateOf(ArrayList(state.selectedExperimentIds)) }
     val placeById = remember(points) { points.associate { it.id to it.name } }
     data class Choice(val id: String, val title: String, val details: String)
     val choices = if (showExperiments) {
@@ -141,12 +143,26 @@ internal fun AiRecordPickerDialog(
     }
     val selected = (if (showExperiments) selectedExperiments else selectedRecords)
         .filter { id -> choices.any { it.id == id } }
-    GlassDialog("选择用于 AI 解读的资料", onDismiss) {
-        if (allowExperiments) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    GlassDialog("问询工具", onDismiss) {
+        state.byokSettings?.takeIf { state.byokActive }?.let { settings ->
+            Text("API 问询 · ${settings.recipient} · ${settings.model}",
+                style = EcoSenseTypography.labelXs, color = colors.muted,
+                modifier = Modifier.testTag("ai_chat_recipient"))
+        }
+        if (state.webSearchAvailable) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("网页搜索", Modifier.weight(1f), color = colors.text, style = EcoSenseTypography.bodyMedium)
+                Switch(checked = state.webSearchEnabled, onCheckedChange = onSetWebSearch,
+                    enabled = !state.busy && !state.connectionBusy && !state.historyLoading && state.preview == null,
+                    modifier = Modifier.testTag("ai_web_search"))
+            }
+        }
+        Text("关联资料", color = colors.text, style = EcoSenseTypography.stationCapsule)
+        if (allowExperiments) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassDialogButton("监测记录", { showExperiments = false }, primary = !showExperiments,
-                modifier = Modifier.testTag("ai_picker_records"))
+                modifier = Modifier.weight(1f).testTag("ai_picker_records"))
             GlassDialogButton("实验结果", { showExperiments = true }, primary = showExperiments,
-                modifier = Modifier.testTag("ai_picker_experiments"))
+                modifier = Modifier.weight(1f).testTag("ai_picker_experiments"))
         }
         val hint = if (showExperiments) "使用实验的参数和模拟结果。"
             else "多条比较需要相同的因子、指标和单位。"
@@ -174,7 +190,9 @@ internal fun AiRecordPickerDialog(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassDialogButton("取消", onDismiss)
+            if (state.hasAttachments) GlassDialogButton("解除关联", { onPick(emptyList(), false) },
+                modifier = Modifier.testTag("ai_remove_attachment"))
+            else GlassDialogButton("关闭", onDismiss)
             GlassDialogButton(if (showExperiments) "使用已选实验" else "使用已选记录",
                 { onPick(selected, showExperiments) },
                 modifier = Modifier.testTag(if (showExperiments) "ai_use_experiments" else "ai_use_records"),
@@ -192,7 +210,17 @@ internal fun AiSendPreviewDialog(
 ) {
     val colors = EcoSenseTheme.colors
     var showDetails by remember(preview) { mutableStateOf(false) }
-    GlassDialog(if (onDevice) "确认本机 AI 解读" else "确认发送给通义千问", onDismiss) {
+    val byok = preview.byokSettings
+    val title = when {
+        byok != null -> "确认发送到 API"
+        onDevice -> "确认本机 AI 解读"
+        else -> "确认发送给通义千问"
+    }
+    GlassDialog(title, onDismiss) {
+        if (byok != null) Text("接收方 · ${byok.recipient} · ${byok.model}", style = EcoSenseTypography.labelXs,
+            color = colors.muted, modifier = Modifier.testTag("ai_preview_recipient"))
+        if (preview.request.webSearch) Text("已开启网页搜索。DeepSeek 可以根据本轮内容生成搜索词。",
+            style = EcoSenseTypography.labelXs, color = colors.muted)
         Text("本轮问题", style = EcoSenseTypography.stationCapsule, color = colors.text)
         Text(preview.request.question, style = EcoSenseTypography.bodyMedium, color = colors.text)
         val hasExperiments = preview.experimentAttachment.isNotEmpty()
@@ -207,7 +235,8 @@ internal fun AiSendPreviewDialog(
         }
         if (showDetails) {
             val raw = remember(preview) {
-                if (hasExperiments) preview.request.history.joinToString("\n\n") { "${it.role}\n${it.text}" }
+                if (byok != null) aiPreviewJson.encodeToString(Json.parseToJsonElement(encodeByokRequest(byok, preview.request)))
+                else if (hasExperiments) preview.request.history.joinToString("\n\n") { "${it.role}\n${it.text}" }
                     .ifEmpty { "本轮未带入历史对话。" }
                 else aiPreviewJson.encodeToString(preview.request)
             }

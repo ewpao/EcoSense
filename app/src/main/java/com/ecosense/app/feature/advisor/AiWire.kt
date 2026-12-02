@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 
 internal const val MAX_AI_QUESTION_LENGTH = 2_000
 internal const val MAX_AI_REQUEST_BYTES = 65_536
+internal const val MAX_AI_REPLY_TOKENS = 1_024
 internal val aiCredentialPattern = Regex("eco_[A-Za-z0-9_-]{43}")
 internal val aiJson = Json { ignoreUnknownKeys = true }
 
@@ -48,7 +49,8 @@ internal data class AiChatRequest(
     val question: String,
     val history: List<AiHistoryMessage>,
     val records: List<AiRecordSummary>,
-    @Transient val experiments: List<AiExperimentSummary> = emptyList()
+    @Transient val experiments: List<AiExperimentSummary> = emptyList(),
+    @Transient val webSearch: Boolean = false
 )
 
 @Serializable
@@ -65,9 +67,13 @@ internal data class AiDelta(val text: String)
 @Serializable
 internal data class AiError(val code: String)
 
+@Serializable
+internal data class AiWebSource(val url: String, val title: String)
+
 internal sealed interface AiEvent {
     data class Meta(val access: AiAccess) : AiEvent
     data class Sources(val ids: List<String>) : AiEvent
+    data class WebSources(val links: List<AiWebSource>) : AiEvent
     data class Delta(val text: String) : AiEvent
     data object Done : AiEvent
 }
@@ -81,6 +87,18 @@ internal fun aiErrorMessage(code: String): String = when (code) {
     "expired_credential" -> "内测凭证已过期，请领取新凭证。"
     "credential_format" -> "请输入完整的 EcoSense 内测凭证。"
     "credential_storage" -> "未能读取或保存凭证，请重新录入。"
+    "api_address" -> "请输入 HTTPS API Base URL，地址中请省略账号、查询参数和片段。"
+    "api_model" -> "请输入供应商提供的模型 ID。"
+    "api_key_format" -> "请输入有效的 API Key。"
+    "api_storage" -> "未能读取或加密保存 API Key，请重新录入。"
+    "api_configuration" -> "服务拒绝了请求，请核对 Base URL、模型 ID 和模型的流式接口。"
+    "api_auth" -> "供应商拒绝了 API Key，请检查密钥、地域或模型权限。"
+    "api_billing" -> "供应商返回计费错误，请检查账号余额或额度。"
+    "api_rate" -> "供应商限流或额度不足，请稍后重试或查看服务控制台。"
+    "api_redirect" -> "API 地址返回重定向，请填写供应商的最终 HTTPS 接入地址。"
+    "api_upstream" -> "供应商暂未返回有效回复，可以手动重试。"
+    "api_filtered" -> "服务商过滤了本轮回复，请调整问题后重试。"
+    "web_search_unavailable" -> "网页搜索需要启用 DeepSeek 官方的 deepseek-flash 连接。"
     "quota_exhausted" -> "今日 AI 额度已用完，次日按北京时间重置。"
     "ai_disabled" -> "内测 AI 服务暂时暂停。"
     "upstream_limit" -> "百炼当前限流，请稍后重试。"

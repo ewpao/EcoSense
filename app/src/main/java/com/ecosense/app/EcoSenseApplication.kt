@@ -17,6 +17,7 @@ import com.ecosense.app.core.sensors.TemperatureSensorProvider
 import com.ecosense.app.core.sensors.VibrationSensorProvider
 import com.ecosense.app.feature.advisor.AiAdvisorViewModel
 import com.ecosense.app.feature.advisor.AdvisorStorage
+import com.ecosense.app.feature.advisor.KeystoreByokConfigStore
 import com.ecosense.app.feature.advisor.LocalAiGateway
 import com.ecosense.app.feature.advisor.MonitoringAiRecordSource
 import com.ecosense.app.feature.advisor.RepositoryAiExperimentSource
@@ -111,7 +112,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
                     LocalAiGateway(pocketEngine, referenceLibrary), null,
                     MonitoringAiRecordSource(monitoringRepository),
                     storage = AdvisorStorage(appContext), referenceLibrary = referenceLibrary,
-                    experimentSource = RepositoryAiExperimentSource(experimentRepository)
+                    experimentSource = RepositoryAiExperimentSource(experimentRepository),
+                    byokStore = KeystoreByokConfigStore(appContext)
                 ) as T
             }
         }

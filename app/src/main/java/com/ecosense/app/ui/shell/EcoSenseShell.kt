@@ -45,9 +45,8 @@ internal fun EcoSenseShell(
     activeFactor: PollutionType,
     heroStatus: EvaluationStatus,
     locationItems: List<ManagedLocationItem>,
-    manageExperiments: Boolean,
-    onChangeLocationMode: (Boolean) -> Unit,
     selectedRecordId: String?,
+    selectedExperimentId: String?,
     toastMessage: String?,
     onSelectTab: (EcoSenseTab) -> Unit,
     onSelectSite: (MonitoringPoint) -> Unit,
@@ -55,11 +54,10 @@ internal fun EcoSenseShell(
     isManagingLocations: Boolean,
     onSaveLocation: (id: String?, name: String, noiseZone: String, lightZone: String, onSaved: () -> Unit) -> Unit,
     onDeleteLocation: (String) -> Unit,
-    onSetLocationZone: (String, String) -> Unit,
-    onAddRecord: (String) -> Unit,
-    onSelectRecord: (String) -> Unit,
-    onRenameRecord: (String, String, () -> Unit) -> Unit,
-    onDeleteRecord: (String) -> Unit,
+    onAddRecord: (String, Boolean) -> Unit,
+    onSelectRecord: (ManagedLocationItem) -> Unit,
+    onRenameRecord: (ManagedLocationItem, String, () -> Unit) -> Unit,
+    onDeleteRecord: (ManagedLocationItem) -> Unit,
     onOpenBatchDelete: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSampling: () -> Unit,
@@ -202,15 +200,13 @@ internal fun EcoSenseShell(
             },
             onSaveLocation = onSaveLocation,
             onDeleteLocation = onDeleteLocation,
-            onSetLocationZone = onSetLocationZone,
             onToggleTheme = onToggleTheme,
             locationItems = locationItems,
-            manageExperiments = manageExperiments,
-            onChangeLocationMode = onChangeLocationMode,
             selectedRecordId = selectedRecordId,
-            onAddRecord = { id ->
+            selectedExperimentId = selectedExperimentId,
+            onAddRecord = { id, experimental ->
                 drawerOpen = false
-                onAddRecord(id)
+                onAddRecord(id, experimental)
             },
             onSelectRecord = { record ->
                 drawerOpen = false

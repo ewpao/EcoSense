@@ -35,14 +35,19 @@ internal fun SystemSettingsDialog(
     onOpenPermissions: () -> Unit,
     onOpenAiConnection: () -> Unit,
     aiOnDevice: Boolean = false,
+    aiByokAvailable: Boolean = false,
     onFeedback: () -> Unit = {}
 ) {
     val colors = EcoSenseTheme.colors
     GlassDialog("系统设置", onDismiss) {
         SettingsLink("应用权限", "在 Android 中管理麦克风权限", "system_settings_permissions", onOpenPermissions)
         SettingsLink(
-            if (aiOnDevice) "端侧 AI" else "AI 连接",
-            if (aiOnDevice) "内置模型与加载测试" else "内测凭证、连接测试和剩余用量",
+            if (aiOnDevice && !aiByokAvailable) "端侧 AI" else "AI 连接",
+            when {
+                aiByokAvailable -> "端侧模型与自带 API Key"
+                aiOnDevice -> "内置模型与加载测试"
+                else -> "内测凭证、连接测试和剩余用量"
+            },
             "system_settings_ai", onOpenAiConnection
         )
         SettingsLink("反馈邮箱", FEEDBACK_EMAIL, "system_settings_feedback", onFeedback, Icons.Outlined.ContentCopy)

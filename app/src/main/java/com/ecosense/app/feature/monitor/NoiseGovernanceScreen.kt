@@ -372,7 +372,7 @@ internal fun NoiseVerificationDetails(verification: NoiseVerification, framed: B
         }
         val detailLabel = if (verification.warnings.isEmpty()) "测量条件与图表"
             else "图表与测量提示 · ${verification.warnings.size} 项"
-        LabDisclosure(detailLabel, "lab_verification_details") {
+        val details: @Composable () -> Unit = {
             Text("复测 LAeq ${formatReading(verification.after.leq)} dB(A) · ${verification.after.conditions.joinToString(" · ")}",
                 color = colors.muted, style = EcoSenseTypography.labelXs)
             if (verification.before.rows.isNotEmpty() && verification.after.rows.isNotEmpty()) {
@@ -382,6 +382,11 @@ internal fun NoiseVerificationDetails(verification: NoiseVerification, framed: B
             verification.warnings.forEach { Text(it, color = colors.muted, style = EcoSenseTypography.labelXs) }
             Text("请核对主要声源、仪器和测点是否一致。", color = colors.muted, style = EcoSenseTypography.labelXs)
         }
+        if (framed) {
+            HorizontalDivider(color = colors.divider)
+            Text("图表与测量条件", color = colors.text, style = EcoSenseTypography.stationCapsule)
+            details()
+        } else LabDisclosure(detailLabel, "lab_verification_details", body = details)
     }
 }
 

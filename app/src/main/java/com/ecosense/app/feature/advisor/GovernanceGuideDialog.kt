@@ -38,9 +38,9 @@ internal fun GovernanceGuideDialog(
     var selectedId by rememberSaveable(factor) { mutableStateOf<String?>(null) }
     val matches = remember(factor, library, keyword) { library.governance(factor, keyword) }
     val entry = matches.firstOrNull { it.id == selectedId } ?: matches.firstOrNull()
-    GlassDialog("${factor.labelZh}治理助手", onDismiss) {
+    GlassDialog("${factor.labelZh}治理资料", onDismiss) {
         OutlinedTextField(keyword, { keyword = it.take(80) }, Modifier.fillMaxWidth().testTag("governance_query"),
-            label = { Text("筛选场景关键词") }, singleLine = true)
+            label = { Text("按场景搜索") }, singleLine = true)
         if (entry == null) {
             Text("本地知识库暂无此因子和场景的治理方案。", color = colors.muted,
                 style = EcoSenseTypography.bodyMedium, modifier = Modifier.testTag("governance_no_match"))

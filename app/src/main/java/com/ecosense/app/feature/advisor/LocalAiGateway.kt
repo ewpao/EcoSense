@@ -22,7 +22,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal const val LOCAL_AI_MODEL = "MNN-Pocket-0.3B"
-private const val MAX_LOCAL_REPLY_TOKENS = 512
 private const val MODEL_FILE = "MNN-Pocket-0.3B-Instruct-Q4_1.gguf"
 private const val MODEL_BYTES = 191_896_672L
 
@@ -109,7 +108,7 @@ internal class LocalAiGateway(
         while (true) {
             try {
                 val prompt = pocketPrompt(system, history + latest)
-                engine.generate(prompt, maxTokens = MAX_LOCAL_REPLY_TOKENS).collect { chunk ->
+                engine.generate(prompt, maxTokens = MAX_AI_REPLY_TOKENS).collect { chunk ->
                     if (!started) {
                         if (chunk.isBlank()) return@collect
                         announceSources()

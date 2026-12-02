@@ -7,11 +7,28 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.ecosense.app.feature.advisor.AiAdvisorScreen
+import com.ecosense.app.feature.advisor.AiAdvisorState
+import com.ecosense.app.feature.advisor.AiRecordPickerDialog
+import com.ecosense.app.feature.advisor.AiTurn
+import com.ecosense.app.feature.advisor.AiWebSource
+import com.ecosense.app.feature.advisor.ByokSettings
+import com.ecosense.app.feature.advisor.ReferenceLibrary
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -52,5 +69,41 @@ class AdvisorReplyRenderingTest {
         }
         assertThat(lightness).isGreaterThan(0.001f)
         assertThat(lightness).isLessThan(0.12f)
+    }
+
+    @Test
+    fun webSearchSwitchAndCitationLinkWorkInTheAdvisor() {
+        val searchEnabled = mutableStateOf(false)
+        val toolsOpen = mutableStateOf(false)
+        val source = AiWebSource("https://example.org/gb3096", "标准原文")
+        val settings = ByokSettings.DeepSeek
+        val state = AiAdvisorState(configured = true, serviceHost = settings.recipient, hasCredential = true,
+            connectionBusy = false, byokActive = true, byokSettings = settings,
+            turns = listOf(AiTurn("请搜索国标原文", "找到了标准。", emptyList(),
+                webSearch = true, webSources = listOf(source))))
+        var openedUrl: String? = null
+        val uriHandler = object : UriHandler {
+            override fun openUri(uri: String) { openedUrl = uri }
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                EcoSenseTheme(darkTheme = true) {
+                    val current = state.copy(webSearchEnabled = searchEnabled.value)
+                    AiAdvisorScreen(current, PaddingValues(16.dp), ReferenceLibrary(),
+                        onReference = {}, onPickRecords = { toolsOpen.value = true }, onEdit = {}, onSend = {}, onStop = {})
+                    if (toolsOpen.value) AiRecordPickerDialog(emptyList(), emptyList(), emptyList(), current,
+                        onSetWebSearch = { searchEnabled.value = it }, onPick = { _, _ -> },
+                        onDismiss = { toolsOpen.value = false })
+                }
+            }
+        }
+        composeRule.onNodeWithTag("ai_web_search").assertDoesNotExist()
+        composeRule.onNodeWithTag("ai_chat_recipient").assertDoesNotExist()
+        composeRule.onNodeWithTag("ai_pick_records").performClick()
+        composeRule.onNodeWithTag("ai_web_search").assertIsOff().performClick().assertIsOn()
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.onNodeWithTag("ai_web_search").assertDoesNotExist()
+        composeRule.onNodeWithText(source.title).performClick()
+        composeRule.runOnIdle { assertThat(openedUrl).isEqualTo(source.url) }
     }
 }

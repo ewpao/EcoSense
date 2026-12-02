@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,8 +117,11 @@ internal fun RecordAnalysisScreen(
         }
     }
 
+    val direction = LocalLayoutDirection.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(padding)
+        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).verticalScroll(scroll)
+            .padding(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction),
+                bottom = padding.calculateBottomPadding())
             .testTag("record_analysis_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -130,11 +136,11 @@ internal fun RecordAnalysisScreen(
                 style = EcoSenseTypography.labelXs, color = colors.muted)
         }
         if (experimentAnalysisAvailable) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassDialogButton("监测记录", { onChangeAnalysisMode(false) }, primary = !showExperimentAnalysis,
-                    modifier = Modifier.testTag("analysis_mode_records"))
+                    modifier = Modifier.weight(1f).testTag("analysis_mode_records"))
                 GlassDialogButton("实验结果", { onChangeAnalysisMode(true) }, primary = showExperimentAnalysis,
-                    modifier = Modifier.testTag("analysis_mode_experiments"))
+                    modifier = Modifier.weight(1f).testTag("analysis_mode_experiments"))
             }
         }
         if (showExperimentAnalysis) {

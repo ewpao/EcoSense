@@ -120,10 +120,13 @@ internal fun SimulationExperimentEvaluationCard(
             modifier = Modifier.testTag("experiment_evaluation_outcome"))
         LabNote(experiment.summaryText)
         result?.let { SimulationVisuals(lab, it) }
-        LabDisclosure("模型与适用条件") { LabNote(experiment.assumptionsNote) }
-        LabDisclosure("已保存参数") { SavedSimulationParameters(experiment) }
+        HorizontalDivider(color = colors.divider)
+        Text("模型与适用条件", color = colors.text, style = EcoSenseTypography.stationCapsule)
+        LabNote(experiment.assumptionsNote)
+        Text("已保存参数", color = colors.text, style = EcoSenseTypography.stationCapsule)
+        SavedSimulationParameters(experiment)
         if (result != null && onContinue != null) {
-            GlassDialogButton("打开治理工作台", { onContinue(experiment) }, modifier = Modifier.testTag("lab_continue"))
+            LabContinueButton { onContinue(experiment) }
         }
     }
 }
