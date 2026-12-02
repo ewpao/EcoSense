@@ -27,13 +27,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ecosense.app.core.data.exchange.ExcelImportTarget
+import com.ecosense.app.core.data.exchange.ExportFormat
 import com.ecosense.app.core.data.exchange.XLSX_MIME
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.core.model.displayTitle
@@ -45,27 +48,38 @@ import com.ecosense.app.feature.advisor.AiConnectionDialog
 import com.ecosense.app.feature.advisor.AiRecordPickerDialog
 import com.ecosense.app.feature.advisor.AiSendPreviewDialog
 import com.ecosense.app.feature.advisor.ConversationManagerDialog
+import com.ecosense.app.feature.advisor.GovernanceGuideDialog
 import com.ecosense.app.feature.advisor.ReferenceLibraryDialog
-import com.ecosense.app.feature.monitor.AnalysisPdf
+import com.ecosense.app.feature.advisor.governanceQuestion
 import com.ecosense.app.feature.monitor.BatchDeleteRecordsDialog
 import com.ecosense.app.feature.monitor.CalibrationSheet
 import com.ecosense.app.feature.monitor.ExcelAiImportDialog
+import com.ecosense.app.feature.monitor.ExportDestination
+import com.ecosense.app.feature.monitor.ExportSubject
 import com.ecosense.app.feature.monitor.ManualInputSheet
 import com.ecosense.app.feature.monitor.MonitorScreen
 import com.ecosense.app.feature.monitor.MonitorViewModel
 import com.ecosense.app.feature.monitor.MonitorExperimentCard
 import com.ecosense.app.feature.monitor.NoiseGovernanceRecordDialog
-import com.ecosense.app.feature.monitor.NoiseGovernancePlanDialog
+import com.ecosense.app.feature.monitor.ExperimentPlanDialog
+import com.ecosense.app.feature.monitor.ExperimentPlanPicker
 import com.ecosense.app.feature.monitor.NoiseGovernancePicker
 import com.ecosense.app.feature.monitor.NoiseGovernanceWorkspace
-import com.ecosense.app.feature.monitor.NoisePlanPicker
 import com.ecosense.app.feature.monitor.MonitorRecordHistory
 import com.ecosense.app.feature.monitor.NoiseLabViewModel
 import com.ecosense.app.feature.monitor.RecordAnalysisScreen
 import com.ecosense.app.feature.monitor.RecordComparisonPicker
 import com.ecosense.app.feature.monitor.RecordComparisonPickRequest
 import com.ecosense.app.feature.monitor.RecordExportDialog
+import com.ecosense.app.feature.monitor.ReportExportDialog
+import com.ecosense.app.feature.monitor.SimulationLabViewModel
+import com.ecosense.app.feature.monitor.SimulationLabWorkspace
+import com.ecosense.app.feature.monitor.SimulationScope
+import com.ecosense.app.feature.monitor.TeachingSimulation
+import com.ecosense.app.feature.monitor.exportDocumentIntent
+import com.ecosense.app.feature.monitor.fileShareIntent
 import com.ecosense.app.ui.shell.EcoSenseShell
+import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.shell.ManagedLocationItem
 import com.ecosense.app.ui.shell.EcoSenseTab
 import com.ecosense.app.ui.shell.FEEDBACK_EMAIL
@@ -84,6 +98,12 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer {
             val container = (application as EcoSenseApplication).container
             NoiseLabViewModel(container.experimentRepository) { id -> container.monitoringRepository.loadRecords(listOf(id)).singleOrNull() }
+        } }
+    }
+    private val simulationLabViewModel: SimulationLabViewModel by viewModels {
+        viewModelFactory { initializer {
+            val repository = (application as EcoSenseApplication).container.experimentRepository
+            SimulationLabViewModel(repository::saveExperiment)
         } }
     }
 
@@ -129,14 +149,19 @@ class MainActivity : ComponentActivity() {
             }
 
             EcoSenseTheme(darkTheme = uiState.isDarkTheme) {
-                EcoSenseRoute(viewModel, advisorViewModel, noiseLabViewModel)
+                EcoSenseRoute(viewModel, advisorViewModel, noiseLabViewModel, simulationLabViewModel)
             }
         }
     }
 }
 
 @Composable
-internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewModel, noiseLab: NoiseLabViewModel? = null) {
+internal fun EcoSenseRoute(
+    viewModel: MonitorViewModel,
+    advisor: AiAdvisorViewModel,
+    noiseLab: NoiseLabViewModel? = null,
+    simulationLab: SimulationLabViewModel? = null
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val records by viewModel.records.collectAsStateWithLifecycle()
     val aiState by advisor.state.collectAsStateWithLifecycle()
@@ -152,13 +177,15 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
     var libraryArticle by rememberSaveable { mutableStateOf<String?>(null) }
     var batchDeleteOpen by rememberSaveable { mutableStateOf(false) }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
+    var governanceOpen by rememberSaveable { mutableStateOf(false) }
     var preferExperimentAnalysis by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var selectedExperimentId by rememberSaveable { mutableStateOf<String?>(null) }
     var manageExperiments by rememberSaveable { mutableStateOf(false) }
     var openExperiment by rememberSaveable { mutableStateOf(false) }
+    var newSimulationTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var pendingImport by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
-    var pendingPdf by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    var analysisExport by rememberSaveable { mutableStateOf<String?>(null) }
     val showReference: (String) -> Unit = { id -> libraryArticle = id; libraryOpen = true }
     val locationRecords = remember(records, uiState.activePoint?.id, uiState.points) {
         recordsAt(records, uiState.activePoint?.id, uiState.points)
@@ -168,10 +195,20 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
     }
     val experimentHistory = noiseLab?.history?.collectAsStateWithLifecycle()?.value.orEmpty()
     val noiseFactor = uiState.activeFactor == PollutionType.NOISE
-    val factorExperiments = experimentHistory.filter {
-        it.pollutionType == uiState.activeFactor && it.pointId == uiState.activePoint?.id
+    val simulationScope = TeachingSimulation.forFactor(uiState.activeFactor)?.let { SimulationScope(it, uiState.activePoint?.id) }
+    LaunchedEffect(simulationScope, newSimulationTarget, simulationLab) {
+        simulationLab?.changeScope(simulationScope)
+        if (simulationLab != null && simulationScope != null && newSimulationTarget == simulationScope.key) {
+            simulationLab.start(simulationScope)
+            newSimulationTarget = null
+            openExperiment = true
+        }
     }
-    val experimentsAvailable = factorExperiments.isNotEmpty() || (noiseFactor && preferExperimentAnalysis == true)
+    val factorExperiments = remember(experimentHistory, uiState.activeFactor, uiState.activePoint?.id) {
+        experimentHistory.filter { it.pollutionType == uiState.activeFactor && it.pointId == uiState.activePoint?.id }
+    }
+    val experimentsAvailable = factorExperiments.isNotEmpty() ||
+        (preferExperimentAnalysis == true && (noiseFactor || simulationScope != null))
     val showExperimentAnalysis = experimentsAvailable && (preferExperimentAnalysis ?: factorRecords.isEmpty())
     val selectedExperiment = factorExperiments.firstOrNull { it.id == selectedExperimentId } ?: factorExperiments.firstOrNull()
     val locationItems = remember(records, experimentHistory, manageExperiments) {
@@ -184,14 +221,20 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
     val deleteExperiments: (Set<String>, () -> Unit) -> Unit = { ids, onDeleted ->
         if (noiseLab != null && ids.isNotEmpty()) viewModel.manageLocations("删除实验失败，请重试") {
             val count = noiseLab.delete(ids)
+            simulationLab?.forget(ids)
             if (selectedExperimentId in ids) selectedExperimentId = null
             onDeleted()
             viewModel.showToast("已删除 $count 项实验")
         }
     }
+    val reviewExperiment: (String) -> Unit = { id ->
+        selectedExperimentId = id
+        preferExperimentAnalysis = true
+        viewModel.selectTab(EcoSenseTab.ANALYSIS)
+    }
     var comparePicker by remember { mutableStateOf<RecordComparisonPickRequest?>(null) }
     var noisePicker by remember { mutableStateOf<NoiseGovernancePicker?>(null) }
-    var noisePlanPicker by remember { mutableStateOf<NoisePlanPicker?>(null) }
+    var experimentPlanPicker by remember { mutableStateOf<ExperimentPlanPicker?>(null) }
     val experimentUiState = rememberSaveableStateHolder()
     val selectedAnalysis = factorRecords.firstOrNull { it.id == uiState.analysisRecordId } ?: factorRecords.firstOrNull()
     LaunchedEffect(uiState.activeTab, selectedAnalysis?.id, showExperimentAnalysis) {
@@ -216,36 +259,62 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
         pendingImport = arrayListOf(uiState.manualPointId.orEmpty(), type.name, unit, metric, title, mode)
         openExcel.launch(arrayOf(XLSX_MIME, "application/octet-stream"))
     }
-    val createExcel = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX_MIME)) { uri ->
-        val selected = pendingExport
-        pendingExport = null
-        if (selected != null && uri != null) {
-            viewModel.beginExcelExport(selected, context.cacheDir) {
-                context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入选定文件")
+    fun writeExport(format: ExportFormat, subject: ExportSubject, ids: List<String>, destination: ExportDestination) {
+        val id = ids.firstOrNull() ?: return
+        when (subject) {
+            ExportSubject.MONITORING -> viewModel.beginMonitoringExport(format, ids, context.cacheDir, destination)
+            ExportSubject.RECORD_REPORT -> {
+                val note = advisor.reportStates.value[id]?.note
+                val references = note?.sourceIds.orEmpty().mapNotNull { advisor.referenceLibrary[it] }
+                viewModel.beginRecordReportExport(context.applicationContext, format, id, note, references, destination)
+            }
+            ExportSubject.EXPERIMENT -> {
+                val experiment = experimentHistory.firstOrNull { it.id == id }
+                if (experiment == null) viewModel.showToast("该实验已不可用，请重新选择")
+                else viewModel.beginExperimentExport(context.applicationContext, format, experiment, ids.drop(1), destination)
             }
         }
     }
-    val createPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(AnalysisPdf.MIME)) { uri ->
-        val selection = pendingPdf
-        pendingPdf = null
-        if (selection != null && uri != null) {
-            val id = selection[1]
-            val output = {
+    val createExport = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val request = pendingExport.orEmpty()
+        pendingExport = null
+        val uri = result.data?.data
+        val format = ExportFormat.entries.firstOrNull { it.name == request.getOrNull(0) }
+        val subject = ExportSubject.entries.firstOrNull { it.name == request.getOrNull(1) }
+        if (result.resultCode == Activity.RESULT_OK && uri != null && format != null && subject != null) {
+            writeExport(format, subject, request.drop(2), ExportDestination.Save {
                 context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入选定文件")
-            }
-            if (selection[0] == "experiment") {
-                val experiment = experimentHistory.firstOrNull { it.id == id }
-                if (experiment == null) viewModel.showToast("该实验已不可用，请重新选择")
-                else {
-                    val place = uiState.points.firstOrNull { it.id == experiment.pointId }?.name
-                    viewModel.beginExperimentPdfExport(context.applicationContext, experiment, place, output)
-                }
-            } else {
-                val note = advisor.reportStates.value[id]?.note
-                val references = note?.sourceIds.orEmpty().mapNotNull { advisor.referenceLibrary[it] }
-                viewModel.beginAnalysisPdfExport(context.applicationContext, id, note, references, output)
+            })
+        }
+    }
+    fun launchExport(format: ExportFormat, subject: ExportSubject, ids: List<String>, title: String, share: Boolean) {
+        val name = format.fileName(title)
+        if (share) {
+            writeExport(format, subject, ids, ExportDestination.Share { file ->
+                context.startActivity(fileShareIntent(context, format, file, name))
+            })
+        } else {
+            pendingExport = ArrayList(listOf(format.name, subject.name) + ids)
+            try {
+                createExport.launch(exportDocumentIntent(format, name))
+            } catch (_: ActivityNotFoundException) {
+                pendingExport = null
+                viewModel.showToast("设备未找到可保存文件的应用")
             }
         }
+    }
+    val reportId = analysisExport?.substringAfter(':')
+    val experimentReport = analysisExport?.startsWith("${ExportSubject.EXPERIMENT.name}:") == true
+    val reportExperiment = if (experimentReport) experimentHistory.firstOrNull { it.id == reportId } else null
+    val reportSession = if (experimentReport) null else records.firstOrNull { it.id == reportId }
+    val reportTitle = reportExperiment?.title ?: reportSession?.displayTitle()
+    val reportBackground = remember(reportExperiment, records) {
+        reportExperiment?.let { experiment ->
+            records.filter { it.pointId == experiment.pointId && it.pollutionType == experiment.pollutionType }
+        }.orEmpty()
+    }
+    LaunchedEffect(analysisExport, reportTitle) {
+        if (analysisExport != null && reportTitle == null) analysisExport = null
     }
 
     EcoSenseShell(
@@ -262,24 +331,33 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
         toastMessage = uiState.toastMessage,
         onSelectTab = viewModel::selectTab,
         onSelectSite = { point ->
+            newSimulationTarget = null
             if (uiState.activeTab == EcoSenseTab.ANALYSIS) preferExperimentAnalysis = manageExperiments
             viewModel.selectPoint(point.id)
         },
-        onSelectFactor = viewModel::selectFactor,
+        onSelectFactor = { factor ->
+            newSimulationTarget = null
+            viewModel.selectFactor(factor)
+        },
         isManagingLocations = uiState.isManagingLocations,
         onSaveLocation = viewModel::saveLocation,
         onDeleteLocation = viewModel::deleteLocation,
         onSetLocationZone = viewModel::setNoiseZone,
         onAddRecord = { pointId ->
             if (manageExperiments) {
-                noiseLab?.startNew(pointId)
-                openExperiment = true
-                viewModel.selectFactor(PollutionType.NOISE)
+                if (simulationLab != null && simulationScope != null) {
+                    newSimulationTarget = simulationScope.copy(pointId = pointId).key
+                } else {
+                    noiseLab?.startNew(pointId)
+                    openExperiment = true
+                    viewModel.selectFactor(PollutionType.NOISE)
+                }
                 viewModel.selectPoint(pointId)
                 viewModel.selectTab(EcoSenseTab.MONITOR)
             } else viewModel.addRecordAt(pointId)
         },
         onSelectRecord = { id ->
+            newSimulationTarget = null
             if (manageExperiments) experimentHistory.firstOrNull { it.id == id }?.let {
                 selectedExperimentId = it.id
                 preferExperimentAnalysis = true
@@ -307,7 +385,7 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
         onOpenSettings = { systemSettingsOpen = true },
         onOpenSampling = viewModel::openCalibrationSheet,
         onOpenExport = {
-            if (uiState.isTransferringRecords) viewModel.showToast("正在处理 Excel，请稍候")
+            if (uiState.isTransferringRecords || pendingExport != null) viewModel.showToast("正在处理文件，请稍候")
             else exportOpen = true
         },
         onOpenConversationManager = { conversationsOpen = true },
@@ -315,23 +393,21 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
         onNewConversation = advisor::newConversation,
         canStartConversation = !aiState.historyLoading,
         analysisExportEnabled = (if (showExperimentAnalysis) selectedExperiment != null else selectedAnalysis != null) &&
-            !uiState.isTransferringRecords && pendingPdf == null,
+            !uiState.isTransferringRecords && pendingExport == null,
         onOpenAnalysisExport = {
             if (showExperimentAnalysis) selectedExperiment?.let {
-                pendingPdf = arrayListOf("experiment", it.id)
-                createPdf.launch(AnalysisPdf.fileName("实验报告-${it.title}"))
+                analysisExport = "${ExportSubject.EXPERIMENT.name}:${it.id}"
             } else selectedAnalysis?.let {
-                pendingPdf = arrayListOf("record", it.id)
-                createPdf.launch(AnalysisPdf.fileName(it.displayTitle()))
+                analysisExport = "${ExportSubject.RECORD_REPORT.name}:${it.id}"
             }
         },
         onToggleTheme = viewModel::toggleTheme,
         onShowToast = viewModel::showToast,
         onDismissToast = viewModel::dismissToast,
         isExternalModalOpen = uiState.showManualInputSheet || uiState.showCalibrationSheet ||
-            systemSettingsOpen || exportOpen || batchDeleteOpen || aiConnectionOpen ||
+            systemSettingsOpen || exportOpen || analysisExport != null || governanceOpen || batchDeleteOpen || aiConnectionOpen ||
             aiRecordPicker || aiPreview != null || excelReview != null || conversationsOpen || libraryOpen ||
-            comparePicker != null || noisePicker != null || noisePlanPicker != null,
+            comparePicker != null || noisePicker != null || experimentPlanPicker != null,
         isExternalActionInFlight = uiState.isSubmittingManual || uiState.isSavingCalibration,
         modalSheetsContent = {
             comparePicker?.let { RecordComparisonPicker(it) { comparePicker = null } }
@@ -340,7 +416,13 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
                     NoiseGovernanceRecordDialog(request) { noisePicker = null }
                 }
             }
-            noisePlanPicker?.let { request -> NoiseGovernancePlanDialog(request) { noisePlanPicker = null } }
+            experimentPlanPicker?.let { request -> ExperimentPlanDialog(request) { experimentPlanPicker = null } }
+            if (governanceOpen) GovernanceGuideDialog(uiState.activeFactor, advisor.referenceLibrary,
+                aiState.onDevice && !aiState.historyLoading, onAsk = { draft ->
+                    advisor.editDraft(draft)
+                    governanceOpen = false
+                    viewModel.selectTab(EcoSenseTab.ADVISOR)
+                }, onDismiss = { governanceOpen = false })
             if (batchDeleteOpen) {
                 BatchDeleteRecordsDialog(
                     sessions = locationItems,
@@ -408,6 +490,7 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
                 },
                 onAsk = {
                     advisor.editDraft(when {
+                        it.id.startsWith("kb_") -> governanceQuestion(it.id, it.title)
                         it.id.startsWith("lab-") -> "请给出《${it.title}》（${it.code}）的实验方案。"
                         it.id.startsWith("calc-") -> "请给出《${it.title}》的计算模板和例题。"
                         else -> "请解释 ${it.code}《${it.title}》的适用范围和测量要点。"
@@ -458,12 +541,19 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
             if (exportOpen) {
                 RecordExportDialog(
                     locationRecords, uiState.activePoint?.name, onDismiss = { exportOpen = false },
-                    onExport = { ids ->
-                        pendingExport = ArrayList(ids)
+                    onExport = { format, ids, share ->
                         exportOpen = false
-                        createExcel.launch("EcoSense-${System.currentTimeMillis()}.xlsx")
+                        launchExport(format, ExportSubject.MONITORING, ids, "监测记录-${System.currentTimeMillis()}", share)
                     }
                 )
+            }
+            if (reportId != null && reportTitle != null) {
+                ReportExportDialog(reportTitle, experimentReport, reportBackground, onDismiss = { analysisExport = null }) { format, ids, share ->
+                    analysisExport = null
+                    val subject = if (experimentReport) ExportSubject.EXPERIMENT else ExportSubject.RECORD_REPORT
+                    val name = if (experimentReport) "实验报告-$reportTitle" else reportTitle
+                    launchExport(format, subject, listOf(reportId) + ids, name, share)
+                }
             }
         }
     ) { tab, contentPadding ->
@@ -486,33 +576,48 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
                         unifiedNoise = noiseFactor && noiseLab != null,
                         point = uiState.activePoint,
                         openRequested = openExperiment,
-                        onOpened = { openExperiment = false }
+                        onOpened = { openExperiment = false },
+                        title = when {
+                            noiseFactor && noiseLab != null -> "噪声治理实验"
+                            simulationLab != null && simulationScope != null -> "${uiState.activeFactor.labelZh}治理实验"
+                            else -> "实验与记录对比"
+                        }
                     ) {
                         val pointId = uiState.activePoint?.id
                         if (noiseFactor && noiseLab != null) NoiseGovernanceWorkspace(
                             viewModel = noiseLab, monitor = viewModel, pointId = pointId, sessions = factorRecords,
                             plans = factorExperiments, monitoring = uiState.isMonitoring,
                             onPick = { noisePicker = it },
-                            onPickPlan = { noisePlanPicker = it },
-                            onReview = { id ->
-                                selectedExperimentId = id
-                                preferExperimentAnalysis = true
-                                viewModel.selectTab(EcoSenseTab.ANALYSIS)
+                            onPickPlan = { experimentPlanPicker = it },
+                            onReview = reviewExperiment
+                        ) else experimentUiState.SaveableStateProvider("experiment:${uiState.activeFactor.name}:${pointId.orEmpty()}") {
+                            val history: @Composable () -> Unit = {
+                                experimentUiState.SaveableStateProvider("history:${uiState.activeFactor.name}:${pointId.orEmpty()}") {
+                                    MonitorRecordHistory(
+                                        factor = uiState.activeFactor,
+                                        pointId = pointId,
+                                        sessions = factorRecords,
+                                        viewModel = viewModel,
+                                        onOpenAnalysis = {
+                                            preferExperimentAnalysis = false
+                                            viewModel.selectRecord(it)
+                                        },
+                                        onComparePick = { comparePicker = it }
+                                    )
+                                }
                             }
-                        )
-                        else experimentUiState.SaveableStateProvider("history:${uiState.activeFactor.name}:${pointId.orEmpty()}") {
-                            MonitorRecordHistory(
-                                factor = uiState.activeFactor,
-                                pointId = pointId,
-                                sessions = factorRecords,
-                                viewModel = viewModel,
-                                onOpenAnalysis = {
-                                    preferExperimentAnalysis = false
-                                    viewModel.selectRecord(it)
-                                },
-                                onComparePick = { comparePicker = it }
-                            )
+                            if (simulationLab != null && simulationScope != null) {
+                                SimulationLabWorkspace(simulationScope, simulationLab, factorExperiments,
+                                    onPlans = { plans, selected ->
+                                        experimentPlanPicker = ExperimentPlanPicker(plans, selected) { id ->
+                                            plans.firstOrNull { it.id == id }?.let(simulationLab::reopen)
+                                        }
+                                    },
+                                    onReview = reviewExperiment,
+                                    history = history)
+                            } else history()
                         }
+                        GlassDialogButton("治理助手", { governanceOpen = true }, modifier = Modifier.testTag("governance_open"))
                     }
                 }
             }
@@ -536,11 +641,12 @@ internal fun EcoSenseRoute(viewModel: MonitorViewModel, advisor: AiAdvisorViewMo
                 selectedExperimentId = selectedExperiment?.id,
                 onChangeAnalysisMode = { preferExperimentAnalysis = it },
                 onSelectExperiment = { selectedExperimentId = it },
-                onContinueExperiment = if (noiseLab != null) { experiment ->
-                    noiseLab.reopen(experiment.id, experiment.pointId)
+                onContinueExperiment = { experiment ->
+                    if (experiment.pollutionType == PollutionType.NOISE) noiseLab?.reopen(experiment.id, experiment.pointId)
+                    else simulationLab?.reopen(experiment)
                     openExperiment = true
                     viewModel.selectTab(EcoSenseTab.MONITOR)
-                } else null
+                }
             )
             EcoSenseTab.ADVISOR -> AiAdvisorScreen(
                 state = aiState, records = records, padding = contentPadding,

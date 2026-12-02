@@ -53,22 +53,27 @@ object MonitoringExcel {
                 }
             },
             XlsxWorkbook.OutputSheet(SAMPLE_SHEET) { row ->
-                row(listOf("记录ID", "记录名称", "地点", "污染因子", "指标", "单位", "时间", "数值",
-                    "来源", "已校准", "频率(Hz)", "采样时长(s)", "时段", "室内", "季节", "窗面"))
+                row(sampleHeader)
                 for (session in sessions) {
                     val record = load(session.id) ?: error("导出过程中选择的记录已被删除")
                     for (reading in record.rows) {
-                        row(listOf(session.id, session.displayTitle(), pointLabel, reading.type.labelZh,
-                            reading.metricSubType, reading.unit,
-                            iso(reading.timestamp).takeUnless { session.notes.contains("按行序") },
-                            reading.value, session.sourceLabel(),
-                            yesNo(reading.calibrated), reading.frequencyBandHz, reading.sampleDurationSec,
-                            reading.dayPeriod.name, yesNo(reading.isIndoor), reading.season, yesNo(reading.isVerticalWindowPlane)))
+                        row(sampleRow(session, pointLabel, reading))
                     }
                 }
             }
         ))
     }
+
+    internal val sampleHeader = listOf("记录ID", "记录名称", "地点", "污染因子", "指标", "单位", "时间", "数值",
+        "来源", "已校准", "频率(Hz)", "采样时长(s)", "时段", "室内", "季节", "窗面")
+
+    internal fun sampleRow(session: MonitoringSession, pointLabel: String?, reading: Measurement): List<Any?> =
+        listOf(session.id, session.displayTitle(), pointLabel, reading.type.labelZh,
+            reading.metricSubType, reading.unit,
+            iso(reading.timestamp).takeUnless { session.notes.contains("按行序") },
+            reading.value, session.sourceLabel(), yesNo(reading.calibrated), reading.frequencyBandHz,
+            reading.sampleDurationSec, reading.dayPeriod.name, yesNo(reading.isIndoor), reading.season,
+            yesNo(reading.isVerticalWindowPlane))
 
     fun read(
         input: InputStream,

@@ -2,7 +2,6 @@ package com.ecosense.app.e2e.phaseb1
 
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.ecosense.app.core.data.seed.KnowledgeSeedDto
 import com.ecosense.app.core.data.seed.StandardSeedDto
@@ -122,21 +121,16 @@ class PhaseB1BuildManifestAssetsE2eTest {
         assertTrue(xmlContent.contains("exports/"))
         assertTrue(xmlContent.contains("reports/"))
 
-        // Verify FileProvider.getUriForFile resolves both exports/ and reports/
-        val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val exportFile = File(exportsDir, "ecosense_test.csv").apply {
-            writeText("\uFEFFid,value\n", Charsets.UTF_8)
+        val resourceId = provider.metaData.getInt("android.support.FILE_PROVIDER_PATHS")
+        val declaredRoots = mutableMapOf<String, String>()
+        context.resources.getXml(resourceId).use { parser ->
+            while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.depth == 2) {
+                    declaredRoots[parser.name] = parser.getAttributeValue(null, "path")
+                }
+            }
         }
-        val exportUri = FileProvider.getUriForFile(context, expectedAuthority, exportFile)
-        assertEquals("content", exportUri.scheme)
-        assertEquals(expectedAuthority, exportUri.authority)
-
-        val reportsDir = File(context.filesDir, "reports").apply { mkdirs() }
-        val reportFile = File(reportsDir, "ecosense_report.pdf").apply {
-            writeText("%PDF-1.4\n", Charsets.UTF_8)
-        }
-        val reportUri = FileProvider.getUriForFile(context, expectedAuthority, reportFile)
-        assertEquals("content", reportUri.scheme)
-        assertEquals(expectedAuthority, reportUri.authority)
+        assertEquals(mapOf("cache-path" to "exports/", "files-path" to "reports/"), declaredRoots)
+        // Canonical paths and URI reads use Android's filesystem in ExportSharingAndroidTest.
     }
 }

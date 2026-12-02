@@ -62,13 +62,14 @@ internal fun MonitorExperimentCard(
     point: MonitoringPoint?,
     openRequested: Boolean,
     onOpened: () -> Unit,
-    historyContent: @Composable () -> Unit
+    title: String = if (unifiedNoise) "噪声治理实验" else "实验与记录对比",
+    content: @Composable () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = EcoSenseTheme.colors
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(openRequested, unifiedNoise) {
-        if (openRequested && unifiedNoise) {
+    LaunchedEffect(openRequested, title) {
+        if (openRequested) {
             expanded = true
             requester.bringIntoView()
             onOpened()
@@ -80,7 +81,7 @@ internal fun MonitorExperimentCard(
         Row(Modifier.fillMaxWidth().bringIntoViewRequester(requester), horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (unifiedNoise) "噪声治理实验" else "实验与记录对比",
+                Text(title,
                     style = EcoSenseTypography.stationCapsule, color = colors.text)
                 Text(point?.name ?: "未归属地点",
                     style = EcoSenseTypography.labelXs, color = colors.muted)
@@ -90,7 +91,7 @@ internal fun MonitorExperimentCard(
         }
         if (expanded) {
             HorizontalDivider(color = colors.divider)
-            historyContent()
+            content()
         }
     }
 }
@@ -158,7 +159,7 @@ internal fun NoiseExperimentEvaluationCard(
 }
 
 @Composable
-private fun LabCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun LabCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 720.dp).fillMaxWidth().glassCard().padding(16.dp),

@@ -114,6 +114,27 @@ class AnalysisPdfTest {
         saveSample("noise-governance-preview.pdf", bytes)
     }
 
+    @Test
+    fun phaseThreePdfRetainsModelUnitsAndPlots() {
+        for (lab in TeachingSimulation.entries) {
+            val values = requireNotNull(lab.parse(lab.defaults()))
+            val plan = requireNotNull(lab.createExperiment(lab.name, null, stamp, values))
+            val result = requireNotNull(lab.restore(plan))
+            val bytes = ByteArrayOutputStream().use { output ->
+                AnalysisPdf.writeExperiment(context, output, plan, stamp + 30_000, location = "教学测点")
+                output.toByteArray()
+            }
+            PDDocument.load(bytes).use { pdf ->
+                val text = PDFTextStripper().getText(pdf)
+                listOf("教学模拟", "教学测点", lab.modelName, lab.metric, lab.unit, lab.afterLabel,
+                    simulationNumber(plan.afterValue), "${result.curve.xLabel}与${result.curve.yLabel}")
+                    .forEach { assertThat(text).contains(it) }
+                assertThat(text).doesNotContain("距离与声级")
+            }
+            saveSample("phase3-${lab.name.lowercase()}.pdf", bytes)
+        }
+    }
+
     private fun createPdf(note: String): ByteArray {
         val sequence = listOf(47.1, 48.6, 48.4, 50.0, 54.2, 51.3, 51.0, 52.7, 49.6, 50.3, 48.7)
         val session = MonitoringSession(

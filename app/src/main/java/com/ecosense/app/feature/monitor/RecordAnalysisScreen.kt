@@ -218,7 +218,9 @@ private fun ExperimentAnalysis(
         }
     }
     if (selected != null) {
-        NoiseExperimentEvaluationCard(selected, loadRecord, onContinue)
+        val simulation = TeachingSimulation.forExperiment(selected)
+        if (simulation != null) SimulationExperimentEvaluationCard(simulation, selected, onContinue)
+        else NoiseExperimentEvaluationCard(selected, loadRecord, onContinue)
     } else {
         Text(
             if (experiments.isEmpty()) "正在读取已保存的实验…" else "请选择一项已保存的实验。",

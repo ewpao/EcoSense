@@ -6,6 +6,8 @@ import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ecosense.app.core.data.exchange.CourseExport
+import com.ecosense.app.core.data.exchange.ExportFormat
 import com.ecosense.app.core.data.exchange.ExcelAiPreview
 import com.ecosense.app.core.data.exchange.ExcelAiWorkbook
 import com.ecosense.app.core.data.exchange.ExcelImportLayout
@@ -469,8 +471,9 @@ class MonitorViewModel(
         return "已导入 ${evaluated.size} 条记录，共 ${evaluated.sumOf { it.rows.size }} 行读数"
     }
 
-    fun beginExcelExport(ids: List<String>, cacheDir: File, output: () -> OutputStream) {
-        runRecordTransfer("导出失败") {
+    internal fun beginMonitoringExport(format: ExportFormat, ids: List<String>, cacheDir: File, destination: ExportDestination) {
+        require(format != ExportFormat.PDF)
+        beginFileExport(format, cacheDir, destination) { output ->
             val all = _records.value
             val sessions = ids.distinct().map { id ->
                 all.firstOrNull { it.id == id } ?: error("选择的记录已被删除")
@@ -480,63 +483,107 @@ class MonitorViewModel(
             val location = points.firstOrNull { it.id == sessions.first().pointId }
             val allowed = recordsAt(all, location?.id, points).mapTo(HashSet()) { it.id }
             require(sessions.all { it.id in allowed }) { "请在同一地点内选择记录" }
-            val temp = File.createTempFile("ecosense-", ".xlsx", cacheDir)
-            try {
-                temp.outputStream().use { stream ->
-                    MonitoringExcel.write(stream, sessions, location?.name) { id ->
-                        monitoringRepository.loadRecords(listOf(id)).firstOrNull()
-                    }
-                }
-                output().use { stream -> temp.inputStream().use { it.copyTo(stream) } }
-            } finally {
-                temp.delete()
+            suspend fun load(id: String): MonitoringRecord {
+                val record = requireExportRecord(id)
+                val actualLocation = record.session.pointId?.takeIf { pointId -> points.any { it.id == pointId } }
+                require(actualLocation == location?.id) { "记录的地点已变化，请重新选择" }
+                return record
             }
-            "已导出 ${sessions.size} 条记录"
+            when (format) {
+                ExportFormat.EXCEL -> MonitoringExcel.write(output, sessions, location?.name, ::load)
+                ExportFormat.CSV -> CourseExport.writeCsv(output, sessions, location?.name, ::load)
+                ExportFormat.JSON -> CourseExport.writeJson(output, sessions.map { it.id }, location?.name, ::load)
+                ExportFormat.PDF -> error("请在分析页导出 PDF")
+            }
         }
     }
 
-    internal fun beginAnalysisPdfExport(
+    internal fun beginRecordReportExport(
         context: Context,
+        format: ExportFormat,
         id: String,
         note: AnalysisNote?,
         references: List<ReferenceArticle>,
-        output: () -> OutputStream
+        destination: ExportDestination
     ) {
-        runRecordTransfer("导出 PDF 失败") {
-            val record = monitoringRepository.loadRecords(listOf(id)).singleOrNull()
-                ?: error("该记录已不可用")
+        require(format == ExportFormat.PDF || format == ExportFormat.JSON)
+        beginFileExport(format, context.cacheDir, destination) { output ->
+            val record = requireExportRecord(id)
             val point = record.session.pointId?.let { monitoringRepository.getPointById(it) }
+            if (format == ExportFormat.JSON) {
+                CourseExport.writeJson(output, listOf(id), point?.name, { record })
+                return@beginFileExport
+            }
             val summary = record.summary ?: record.rows.firstOrNull()
             val evaluation = summary?.let { monitoringRepository.evaluateMeasurement(it, point, record.session) }
             val data = AnalysisPdfData(record, point?.name, evaluation, note, references, clockMs())
-            writeAnalysisPdf(context, output) { AnalysisPdf.write(context, it, data) }
-            "已导出 PDF 分析报告"
+            AnalysisPdf.write(context, output, data)
         }
     }
 
-    internal fun beginExperimentPdfExport(
-        context: Context, experiment: Experiment, location: String?, output: () -> OutputStream
+    internal fun beginExperimentExport(
+        context: Context, format: ExportFormat, experiment: Experiment, backgroundIds: List<String>, destination: ExportDestination
     ) {
-        runRecordTransfer("导出实验 PDF 失败") {
+        require(format == ExportFormat.PDF || format == ExportFormat.JSON)
+        beginFileExport(format, context.cacheDir, destination) { output ->
+            val location = experiment.pointId?.let { monitoringRepository.getPointById(it)?.name }
+            val ids = backgroundIds.distinct()
+            suspend fun background(id: String): MonitoringRecord {
+                val record = requireExportRecord(id)
+                require(record.session.pollutionType == experiment.pollutionType &&
+                    record.session.pointId == experiment.pointId) { "背景记录需与实验同地点、同因子" }
+                return record
+            }
+            if (format == ExportFormat.JSON) {
+                CourseExport.writeJson(output, ids, location, ::background, experiment, experiment.usesMeasuredBaseline)
+                return@beginFileExport
+            }
             val linked = monitoringRepository.loadRecords(listOfNotNull(experiment.baselineRecordId, experiment.retestRecordId))
                 .associateBy { it.session.id }
             val verification = experiment.noiseVerification(
                 linked[experiment.baselineRecordId]?.noiseContext(), linked[experiment.retestRecordId]?.noiseContext()
             )
-            writeAnalysisPdf(context, output) {
-                AnalysisPdf.writeExperiment(context, it, experiment, clockMs(), location, verification)
+            val references = ids.map { id ->
+                val record = linked[id] ?: background(id)
+                require(record.session.pollutionType == experiment.pollutionType && record.session.pointId == experiment.pointId) {
+                    "背景记录需与实验同地点、同因子"
+                }
+                ExperimentReportRecord(record.session, record.summary?.metricSubType ?: record.rows.firstOrNull()?.metricSubType)
             }
-            "已导出 PDF 实验报告"
+            AnalysisPdf.writeExperiment(context, output, experiment, clockMs(), location, verification, references)
         }
     }
 
-    private fun writeAnalysisPdf(context: Context, output: () -> OutputStream, write: (OutputStream) -> Unit) {
-        val temp = File.createTempFile("ecosense-report-", ".pdf", context.cacheDir)
-        try {
-            temp.outputStream().buffered().use(write)
-            output().use { destination -> temp.inputStream().use { it.copyTo(destination) } }
-        } finally {
-            temp.delete()
+    private suspend fun requireExportRecord(id: String): MonitoringRecord =
+        monitoringRepository.loadRecords(listOf(id)).singleOrNull() ?: error("所选记录已不可用")
+
+    private fun beginFileExport(
+        format: ExportFormat, cacheDir: File, destination: ExportDestination, render: suspend (OutputStream) -> Unit
+    ) {
+        var shared: File? = null
+        runRecordTransfer("导出 ${format.label} 失败", onSuccess = {
+            if (destination is ExportDestination.Share) destination.deliver(checkNotNull(shared))
+        }) {
+            val directory = if (destination is ExportDestination.Share) {
+                File(cacheDir, "exports").apply {
+                    check(isDirectory || mkdirs()) { "无法创建分享缓存" }
+                    val cutoff = clockMs() - 24 * 60 * 60 * 1000L
+                    listFiles()?.filter { it.isFile && it.name.startsWith("ecosense-share-") && it.lastModified() < cutoff }
+                        ?.forEach { it.delete() }
+                }
+            } else cacheDir
+            val prefix = if (destination is ExportDestination.Share) "ecosense-share-" else "ecosense-export-"
+            val temp = File.createTempFile(prefix, ".${format.extension}", directory)
+            try {
+                temp.outputStream().buffered().use { render(it) }
+                when (destination) {
+                    is ExportDestination.Save -> destination.open().use { output -> temp.inputStream().use { it.copyTo(output) } }
+                    is ExportDestination.Share -> shared = temp
+                }
+            } finally {
+                if (shared != temp) temp.delete()
+            }
+            if (shared == null) "已保存 ${format.label} 文件" else "已生成 ${format.label} 文件，可在系统菜单中分享"
         }
     }
 

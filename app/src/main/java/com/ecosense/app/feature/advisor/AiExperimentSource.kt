@@ -4,6 +4,8 @@ import com.ecosense.app.core.data.repository.ExperimentRepository
 import com.ecosense.app.core.model.Experiment
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.feature.monitor.noiseLabParameters
+import com.ecosense.app.feature.monitor.simulationNumber
+import com.ecosense.app.feature.monitor.TeachingSimulation
 import com.ecosense.app.feature.monitor.usesMeasuredBaseline
 import com.ecosense.app.feature.monitor.usesDistanceModel
 import kotlinx.serialization.Serializable
@@ -39,7 +41,13 @@ internal fun Experiment.summaryForAi(ref: String): AiExperimentSummary {
     if (!beforeValue.isFinite() || !afterValue.isFinite() || !reduction.isFinite()) {
         throw AiFailure("experiment_read")
     }
-    val conditions = noiseLabParameters()?.let { params ->
+    val simulation = TeachingSimulation.forExperiment(this)
+    val conditions = simulation?.let { lab ->
+        val result = lab.restore(this) ?: throw AiFailure("experiment_read")
+        val values = parameters.associate { it.paramKey to it.paramValue }
+        val settings = lab.fields.joinToString("，") { "${it.label} ${simulationNumber(values.getValue(it.key))} ${it.unit}" }
+        "${lab.modelName}。对比指标为${lab.metric}。$settings。${result.details.joinToString(" ")}"
+    } ?: noiseLabParameters()?.let { params ->
         fun db(value: Double) = formatAiNumber(value, "dB")
         val description = when {
             usesMeasuredBaseline && !usesDistanceModel -> "同一接收点的 LAeq 基线。"
@@ -51,12 +59,15 @@ internal fun Experiment.summaryForAi(ref: String): AiExperimentSummary {
         } else "屏障关闭。"
     }
     return AiExperimentSummary(ref, pollutionType, beforeValue, afterValue, reduction,
-        unit.takeIf { it in setOf("dB", "dB(A)", "lx", "m/s²", "℃", "V/m", "A/m", "μT", "W/m²") }.orEmpty(),
+        simulation?.unit ?: unit.takeIf { it in setOf("dB", "dB(A)", "lx", "m/s²", "℃", "V/m", "A/m", "μT", "W/m²") }.orEmpty(),
         conditions, usesMeasuredBaseline)
 }
 
 internal fun experimentFacts(summary: AiExperimentSummary): String {
-    fun reading(value: Double) = "${formatAiNumber(value, summary.unit)} ${summary.unit}".trimEnd()
+    fun reading(value: Double): String {
+        val number = if (summary.factor == PollutionType.NOISE) formatAiNumber(value, summary.unit) else simulationNumber(value)
+        return "$number ${summary.unit}".trimEnd()
+    }
     return buildString {
         appendLine("${summary.ref} · ${summary.factor.labelZh} · ${if (summary.measuredBaseline) "实测基线与模型预测" else "教学模拟"}")
         if (summary.measuredBaseline) {

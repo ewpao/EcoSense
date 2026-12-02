@@ -59,7 +59,7 @@ internal data class NoiseGovernancePicker(
     val onPick: (String) -> Unit
 )
 
-internal data class NoisePlanPicker(
+internal data class ExperimentPlanPicker(
     val plans: List<Experiment>,
     val selectedId: String?,
     val onPick: (String) -> Unit
@@ -78,7 +78,7 @@ internal fun NoiseGovernanceWorkspace(
     plans: List<Experiment>,
     monitoring: Boolean,
     onPick: (NoiseGovernancePicker) -> Unit,
-    onPickPlan: (NoisePlanPicker) -> Unit,
+    onPickPlan: (ExperimentPlanPicker) -> Unit,
     onReview: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -108,7 +108,7 @@ internal fun NoiseGovernanceWorkspace(
     if (plans.isNotEmpty() || plan != null) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (plans.isNotEmpty()) LabTextAction("已保存方案", {
-                onPickPlan(NoisePlanPicker(plans, plan?.id) { viewModel.reopen(it, pointId) })
+                onPickPlan(ExperimentPlanPicker(plans, plan?.id) { viewModel.reopen(it, pointId) })
             }, !busy, "lab_saved_plans")
             if (plan != null) LabTextAction("新建", { viewModel.startNew(pointId) }, !busy, "lab_start_new")
         }
@@ -295,7 +295,7 @@ private fun LabTextAction(label: String, onClick: () -> Unit, enabled: Boolean, 
 }
 
 @Composable
-private fun LabDisclosure(label: String, tag: String? = null, body: @Composable () -> Unit) {
+internal fun LabDisclosure(label: String, tag: String? = null, body: @Composable () -> Unit) {
     val colors = EcoSenseTheme.colors
     var open by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -386,7 +386,7 @@ internal fun NoiseVerificationDetails(verification: NoiseVerification, framed: B
 }
 
 @Composable
-internal fun NoiseGovernancePlanDialog(request: NoisePlanPicker, onDismiss: () -> Unit) {
+internal fun ExperimentPlanDialog(request: ExperimentPlanPicker, onDismiss: () -> Unit) {
     val colors = EcoSenseTheme.colors
     GlassDialog("已保存方案", onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 330.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -395,7 +395,10 @@ internal fun NoiseGovernancePlanDialog(request: NoisePlanPicker, onDismiss: () -
                     GlassDialogButton(plan.title, { request.onPick(plan.id); onDismiss() },
                         modifier = Modifier.fillMaxWidth().testTag("lab_reopen_${plan.id}"), primary = plan.id == request.selectedId)
                     val mode = if (plan.usesMeasuredBaseline) "实测基线" else "教学预设"
-                    Text("$mode · 预测 ${formatReading(plan.afterValue)} ${plan.unit}",
+                    val simulation = TeachingSimulation.forExperiment(plan)
+                    val prediction = if (simulation != null) "${simulation.metric} ${simulationNumber(plan.afterValue)}" else
+                        "预测 ${formatReading(plan.afterValue)}"
+                    Text("$mode · $prediction ${plan.unit}",
                         color = colors.muted, style = EcoSenseTypography.labelXs)
                 }
             }

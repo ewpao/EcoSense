@@ -31,6 +31,22 @@ class AdvisorLibraryStorageTest {
     }
 
     @Test
+    fun governanceSearchStaysWithinTheFactorAndFindsTheExplicitAiSource() {
+        val library = ReferenceLibrary.fromAssets(context)
+        for (factor in PollutionType.entries) {
+            val entry = library.governance(factor).single()
+            assertThat(entry.governanceSections().map { it.first }).containsExactly(
+                "污染源控制", "传播途径控制", "接收端防护", "适用条件", "效果评价方法").inOrder()
+            assertThat(library.governanceForQuestion(governanceQuestion(entry.id, entry.title))?.id).isEqualTo(entry.id)
+            assertThat(library[entry.id]?.summary).contains("效果评价方法")
+        }
+        assertThat(library.governance(PollutionType.NOISE, "施工 校园")).hasSize(1)
+        assertThat(library.governance(PollutionType.LIGHT, "施工 校园")).isEmpty()
+        assertThat(library.governance(PollutionType.NOISE, "海上风浪")).isEmpty()
+        assertThat(library.governanceForQuestion("如何测量照度？")).isNull()
+    }
+
+    @Test
     fun experimentProtocolsCoverFiveFactorsAndAnswerOffline() = runBlocking {
         val library = ReferenceLibrary.fromAssets(context)
         val protocols = library.articles.filter { it.id.startsWith("lab-") }

@@ -190,7 +190,7 @@ internal fun TopFloatingHeader(
                         onDismiss = { onMonitorMenuOpenChange(false) },
                         actions = listOf(
                             Triple("采样设置", "monitor_menu_sampling", onOpenSampling),
-                            Triple("导出 Excel", "monitor_menu_export", onOpenExport)
+                            Triple("导出与分享", "monitor_menu_export", onOpenExport)
                         )
                     )
                 }
@@ -232,7 +232,7 @@ internal fun TopFloatingHeader(
         }
         if (analysisExport != null) {
             HeaderIconButton(
-                "导出 PDF 分析报告", "btn_analysis_pdf", analysisExport,
+                "导出或分享分析报告", "btn_analysis_pdf", analysisExport,
                 Modifier.align(Alignment.CenterEnd), enabled = analysisExportEnabled
             ) {
                 Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(20.dp),

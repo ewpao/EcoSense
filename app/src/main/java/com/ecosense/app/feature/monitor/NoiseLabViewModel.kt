@@ -242,11 +242,14 @@ internal fun Experiment.noiseLabParameters(): NoiseControlParams? {
 
 internal fun Experiment.evaluationOutcome(): String {
     val change = beforeValue - afterValue
-    val label = if (pollutionType == PollutionType.NOISE) "声级" else "值"
-    val amount = "${labNumber(abs(change))} ${if (usesMeasuredBaseline) "dB" else unit}".trimEnd()
+    if (!change.isFinite()) return "实验结果缺少有效数值"
+    val simulation = TeachingSimulation.forExperiment(this)
+    val label = simulation?.metric ?: if (pollutionType == PollutionType.NOISE) "声级" else "值"
+    val formatted = if (simulation != null) simulationNumber(abs(change)) else labNumber(abs(change))
+    val amount = "$formatted ${if (usesMeasuredBaseline) "dB" else unit}".trimEnd()
+    val unchanged = if (simulation != null) change == 0.0 else abs(change) < 0.05
     return when {
-        !change.isFinite() -> "实验结果缺少有效数值"
-        abs(change) < 0.05 -> "模型预测${label}基本不变"
+        unchanged -> "模型预测${label}基本不变"
         change > 0 -> "模型预测${label}降低 $amount"
         else -> "模型预测${label}升高 $amount"
     }

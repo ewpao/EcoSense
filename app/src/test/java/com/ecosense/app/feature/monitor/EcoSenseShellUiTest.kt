@@ -117,6 +117,7 @@ class EcoSenseShellUiTest {
     private lateinit var viewModel: MonitorViewModel
     private lateinit var advisor: AiAdvisorViewModel
     private lateinit var noiseLab: NoiseLabViewModel
+    private lateinit var simulationLab: SimulationLabViewModel
     private lateinit var aiGateway: RecordingAiGateway
 
     @Before
@@ -160,11 +161,13 @@ class EcoSenseShellUiTest {
             referenceLibrary = com.ecosense.app.feature.advisor.ReferenceLibrary.fromAssets(context)
         )
 
-        noiseLab = NoiseLabViewModel(ExperimentRepository(db, db.experimentDao(), context), viewModel::loadRecord)
+        val experiments = ExperimentRepository(db, db.experimentDao(), context)
+        noiseLab = NoiseLabViewModel(experiments, viewModel::loadRecord)
+        simulationLab = SimulationLabViewModel(experiments::saveExperiment)
         composeRule.setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             EcoSenseTheme(darkTheme = state.isDarkTheme) {
-                EcoSenseRoute(viewModel, advisor, noiseLab)
+                EcoSenseRoute(viewModel, advisor, noiseLab, simulationLab)
             }
         }
         try {
@@ -188,6 +191,7 @@ class EcoSenseShellUiTest {
         viewModel.closeForTests()
         advisor.viewModelScope.cancel()
         noiseLab.viewModelScope.cancel()
+        simulationLab.viewModelScope.cancel()
         dataStoreScope.cancel()
         db.close()
         EcoSenseDatabase.resetForTests()
@@ -675,9 +679,15 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("lab_after").assertTextEquals("55.0 dB")
         composeRule.onNodeWithTag("lab_curve").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_analysis_pdf").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("export_analysis_save").performScrollTo().performClick()
         val exportIntent = shadowOf(composeRule.activity).nextStartedActivityForResult.intent
         assertThat(exportIntent.action).isEqualTo(Intent.ACTION_CREATE_DOCUMENT)
         assertThat(exportIntent.getStringExtra(Intent.EXTRA_TITLE)).startsWith("EcoSense-实验报告-噪声治理实验")
+        composeRule.runOnIdle {
+            shadowOf(composeRule.activity).receiveResult(exportIntent, android.app.Activity.RESULT_CANCELED, null)
+        }
+        composeRule.waitForIdle()
+        assertThat(viewModel.uiState.value.isTransferringRecords).isFalse()
         composeRule.onNodeWithTag("analysis_mode_records").performScrollTo().performClick()
         composeRule.onNodeWithTag("experiment_evaluation_card").assertDoesNotExist()
         composeRule.onNodeWithTag("btn_analysis_pdf").assertIsNotEnabled()
@@ -698,23 +708,24 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("drawer_mode_experiments").performClick()
         composeRule.onNodeWithTag("location_add_experiment_$pointId").performScrollTo().performClick()
-        composeRule.onNodeWithTag("lab_teaching").performScrollTo().performClick()
-        composeRule.onNodeWithTag("lab_save").performScrollTo().performClick()
+        waitUntil { simulationLab.state.value.inputs != null }
+        composeRule.onNodeWithTag("simulation_save").performScrollTo().performClick()
         waitUntil { noiseLab.history.value.size == 1 }
         val first = noiseLab.history.value.single()
         assertThat(first.pointId).isEqualTo(pointId)
+        assertThat(first.pollutionType).isEqualTo(PollutionType.LIGHT)
         composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("experiment_edit_${first.id}").performScrollTo().performClick()
-        composeRule.onNodeWithTag("experiment_title_input").performTextReplacement("屏障对照")
+        composeRule.onNodeWithTag("experiment_title_input").performTextReplacement("遮光对照")
         composeRule.onNodeWithTag("experiment_title_save").performClick()
-        waitUntil { noiseLab.history.value.single().title == "屏障对照" && !viewModel.uiState.value.isManagingLocations }
+        waitUntil { noiseLab.history.value.single().title == "遮光对照" && !viewModel.uiState.value.isManagingLocations }
         composeRule.onNodeWithTag("drawer_experiment_${first.id}").performScrollTo().performClick()
         composeRule.onNodeWithTag("analysis_experiment_${first.id}").assertIsDisplayed()
 
         composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("location_add_experiment_$pointId").performScrollTo().performClick()
-        composeRule.onNodeWithTag("lab_teaching").performScrollTo().performClick()
-        composeRule.onNodeWithTag("lab_save").performScrollTo().performClick()
+        waitUntil { simulationLab.state.value.inputs != null }
+        composeRule.onNodeWithTag("simulation_save").performScrollTo().performClick()
         waitUntil { noiseLab.history.value.size == 2 }
         composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("drawer_mode_records").performClick()
@@ -742,16 +753,21 @@ class EcoSenseShellUiTest {
         fun press(tag: String) {
             composeRule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
         }
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        addLocation("课程教学点")
+        waitUntil { viewModel.uiState.value.activePoint?.name == "课程教学点" }
+        val pointId = requireNotNull(viewModel.uiState.value.activePoint).id
+        composeRule.onNodeWithTag("drawer_close").performClick()
         val baseTime = 1_700_000_000_000L
         for ((index, item) in listOf("baseline-noise" to 66.0, "retest-noise" to 60.0).withIndex()) {
             val (id, value) = item
             val at = baseTime + index * 20_000
-            val session = MonitoringSession(id, PollutionType.NOISE, DataSource.MANUAL, null, at, at, 10,
+            val session = MonitoringSession(id, PollutionType.NOISE, DataSource.MANUAL, pointId, at, at, 10,
                 unit = "dB(A)", minValue = value, maxValue = value, avgValue = value, leqValue = value,
                 calibrated = true, title = if (index == 0) "屏障施工前" else "屏障施工后")
             repository.saveSessionWithMeasurements(session, listOf(
                 Measurement("reading-$id", PollutionType.NOISE, value, "dB(A)", at, DataSource.MANUAL, true,
-                    null, sessionId = id, metricSubType = "LAeq", dayPeriod = DayPeriod.DAYTIME)
+                    pointId, sessionId = id, metricSubType = "LAeq", dayPeriod = DayPeriod.DAYTIME)
             ))
         }
         waitUntil { viewModel.records.value.size == 2 }
@@ -798,6 +814,26 @@ class EcoSenseShellUiTest {
         press("lab_review")
         waitUntil { composeRule.onAllNodesWithTag("lab_verification").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("lab_verification_measured").performScrollTo().assertTextEquals("6 dB")
+        composeRule.onNodeWithTag("btn_analysis_pdf").assertIsDisplayed().performClick()
+        press("export_background_baseline-noise")
+        press("export_background_retest-noise")
+        press("export_analysis_save")
+        val request = shadowOf(composeRule.activity).nextStartedActivityForResult.intent
+        assertThat(request.type).isEqualTo("application/pdf")
+        val report = java.io.File(tempFolder.root, "course-noise.pdf")
+        composeRule.runOnIdle {
+            shadowOf(composeRule.activity).receiveResult(request, android.app.Activity.RESULT_OK,
+                Intent().setData(android.net.Uri.fromFile(report)))
+        }
+        waitUntil { report.length() > 1_000 && !viewModel.uiState.value.isTransferringRecords }
+        com.tom_roush.pdfbox.pdmodel.PDDocument.load(report).use { pdf ->
+            val content = com.tom_roush.pdfbox.text.PDFTextStripper().getText(pdf)
+            listOf("课程教学点", "复测验证", "治理前后记录趋势", "模型预测（参考线）", "关联的监测记录",
+                "屏障施工前", "屏障施工后", "来源 手动").forEach {
+                assertThat(content).contains(it)
+            }
+        }
+        System.getenv("ECOSENSE_PDF_SAMPLE_DIR")?.let { folder -> report.copyTo(java.io.File(folder, report.name), overwrite = true) }
         press("lab_continue")
         waitUntil { !noiseLab.state.value.saving && noiseLab.state.value.savedExperimentId == id }
         press("lab_saved_plans")
@@ -883,6 +919,7 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("manual_save_btn").performScrollTo().performClick()
         waitUntil { viewModel.records.value.any { it.pollutionType == PollutionType.LIGHT } }
         composeRule.onNodeWithTag("monitor_experiment_expand").performScrollTo().performClick()
+        composeRule.onNodeWithTag("simulation_history").performScrollTo().performClick()
         composeRule.onNodeWithTag("analysis_date_filter").performScrollTo().assertIsDisplayed()
         waitUntil { composeRule.onAllNodesWithTag("history_open_analysis").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("history_open_analysis").performScrollTo().performClick()
@@ -905,6 +942,63 @@ class EcoSenseShellUiTest {
         waitUntil { composeRule.onAllNodesWithTag("analysis_evaluation_reason").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("analysis_evaluation_reason").performScrollTo()
             .assertTextContains("劳动强度与接触时间率", substring = true)
+    }
+
+    @Test
+    fun phaseFourGovernanceShowsAnExplicitMissingScene() {
+        fun press(tag: String) {
+            composeRule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        }
+        press("noise_lab_expand")
+        press("governance_open")
+        composeRule.onNodeWithTag("governance_section_0").performScrollTo().assertTextEquals("污染源控制")
+        composeRule.onNodeWithTag("governance_section_4").performScrollTo().assertTextEquals("效果评价方法")
+        composeRule.onNodeWithTag("governance_query").performScrollTo().performTextReplacement("海上风浪")
+        composeRule.onNodeWithTag("governance_no_match").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("governance_section_0").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun phaseThreeSavesAndReopensTheActualThermalSimulation(): Unit = runBlocking {
+        fun press(tag: String) {
+            composeRule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        }
+        composeRule.onNodeWithTag("btn_factor_picker").performClick()
+        composeRule.onNodeWithTag("factor_menu_THERMAL").performClick()
+        waitUntil { viewModel.uiState.value.activeFactor == PollutionType.THERMAL }
+        press("monitor_experiment_expand")
+        press("simulation_start")
+        composeRule.onNodeWithTag("simulation_metric_0").assertTextEquals("80")
+        composeRule.onNodeWithTag("simulation_metric_1").assertTextEquals("40")
+        press("simulation_parameters")
+        composeRule.onNodeWithTag("simulation_input_thickness_after_cm").performScrollTo().performTextReplacement("0")
+        composeRule.onNodeWithTag("simulation_save").assertIsNotEnabled()
+        composeRule.onNodeWithTag("simulation_input_thickness_after_cm").performScrollTo().performTextReplacement("8")
+        composeRule.onNodeWithTag("simulation_metric_1").assertTextEquals("20")
+        press("simulation_parameters")
+        press("simulation_visuals")
+        composeRule.onNodeWithTag("simulation_curve").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("simulation_scene").performScrollTo().assertIsDisplayed()
+        press("simulation_save")
+
+        waitUntil { simulationLab.state.value.saved != null && noiseLab.history.value.size == 1 }
+        val plan = noiseLab.history.value.single()
+        assertThat(plan.pollutionType).isEqualTo(PollutionType.THERMAL)
+        assertThat(plan.afterValue).isEqualTo(20.0)
+        assertThat(db.experimentDao().getWithParamsById(plan.id)?.toDomain()?.parameters?.size).isEqualTo(5)
+        press("simulation_review")
+        waitUntil { viewModel.uiState.value.activeTab == EcoSenseTab.ANALYSIS }
+        composeRule.onNodeWithTag("experiment_evaluation_outcome").performScrollTo()
+            .assertTextContains("导热速率幅值降低 60 W", substring = true)
+        press("lab_continue")
+        waitUntil { viewModel.uiState.value.activeTab == EcoSenseTab.MONITOR }
+        composeRule.onNodeWithTag("simulation_metric_1").performScrollTo().assertTextEquals("20")
+        press("simulation_start")
+        composeRule.onNodeWithTag("simulation_metric_1").assertTextEquals("40")
+        press("simulation_plans")
+        composeRule.onNodeWithTag("lab_reopen_${plan.id}").performClick()
+        composeRule.onNodeWithTag("simulation_metric_1").performScrollTo().assertTextEquals("20")
     }
 
     @Test
@@ -931,6 +1025,7 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("factor_menu_LIGHT").performClick()
         waitUntil { viewModel.uiState.value.activeFactor == PollutionType.LIGHT }
         openWorkspaceControl("monitor_experiment_expand")
+        openWorkspaceControl("simulation_history")
         openWorkspaceControl("analysis_date_start")
         composeRule.runOnIdle {
             val date = ShadowDialog.getLatestDialog() as DatePickerDialog

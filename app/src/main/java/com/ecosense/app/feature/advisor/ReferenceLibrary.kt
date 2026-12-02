@@ -1,6 +1,8 @@
 package com.ecosense.app.feature.advisor
 
 import android.content.Context
+import com.ecosense.app.core.data.seed.InitialSeedData
+import com.ecosense.app.core.model.KnowledgeEntry
 import com.ecosense.app.core.model.PollutionType
 import java.text.Normalizer
 import java.util.Locale
@@ -18,11 +20,29 @@ internal data class ReferenceArticle(
     val keywords: List<String>
 )
 
-internal class ReferenceLibrary(val articles: List<ReferenceArticle> = emptyList()) {
+internal class ReferenceLibrary(
+    val articles: List<ReferenceArticle> = emptyList(),
+    private val governanceEntries: List<KnowledgeEntry> = emptyList()
+) {
     private val articlesById = articles.associateBy { it.id }
     private val terms = articles.associate { article -> article.id to article.keywords.map(::searchKey) }
 
-    operator fun get(id: String): ReferenceArticle? = articlesById[id]
+    operator fun get(id: String): ReferenceArticle? = articlesById[id] ?: governanceEntries.firstOrNull { it.id == id }?.asArticle()
+
+    fun governance(factor: PollutionType, query: String = ""): List<KnowledgeEntry> {
+        val terms = query.split(Regex("[\\s,，、/]+")).map(::searchKey).filter(String::isNotEmpty)
+        if (query.isNotBlank() && terms.isEmpty()) return emptyList()
+        return governanceEntries.filter { entry ->
+            if (entry.pollutionType != factor) return@filter false
+            val searchable = searchKey("${entry.scenarioTag} ${entry.keywords} ${entry.title}")
+            terms.all(searchable::contains)
+        }
+    }
+
+    fun governanceForQuestion(question: String): ReferenceArticle? {
+        val id = Regex("《(kb_[a-z0-9_]+)》").find(question)?.groupValues?.get(1) ?: return null
+        return governanceEntries.firstOrNull { it.id == id }?.asArticle()
+    }
 
     fun match(question: String, factor: PollutionType? = null): List<ReferenceArticle> {
         val query = searchKey(question)
@@ -67,10 +87,27 @@ internal class ReferenceLibrary(val articles: List<ReferenceArticle> = emptyList
             fun read(file: String): List<ReferenceArticle> = context.assets.open(file)
                 .bufferedReader(Charsets.UTF_8).use { aiJson.decodeFromString(it.readText()) }
             return ReferenceLibrary(read("advisor_references.json") + read("advisor_calculations.json") +
-                read("advisor_experiments.json"))
+                read("advisor_experiments.json"), InitialSeedData.loadKnowledgeFromAssets(context).map { it.toDomain() })
         }
     }
 }
+
+internal fun KnowledgeEntry.governanceSections(): List<Pair<String, String>> = listOf(
+    "污染源控制" to sourceControl,
+    "传播途径控制" to pathControl,
+    "接收端防护" to receiverProtection,
+    "适用条件" to applicableConditions,
+    "效果评价方法" to evaluationMethod
+).map { (heading, body) -> heading to body.replaceFirst(Regex("^\\s*[1-5]\\.\\s*[^：:]+[：:]\\s*"), "") }
+
+internal fun governanceQuestion(id: String, title: String): String =
+    "请依据本地治理资料《$id》里的《$title》，说明可以先做哪项措施、为何适用，以及如何安排治理前后复测。"
+
+private fun KnowledgeEntry.asArticle() = ReferenceArticle(
+    id, pollutionType, "治理资料", title, "EcoSense 本地知识库", "",
+    governanceSections().joinToString("\n\n") { (heading, body) -> "$heading　$body" } + "\n\n参考资料　$standardRefs",
+    keywords.split(',')
+)
 
 private val zonePattern = Regex("""(?<!\d)([0-3]|4[abAB]|[零一二三])\s*类""")
 private val chineseZones = mapOf("零" to "0", "一" to "1", "二" to "2", "三" to "3")
