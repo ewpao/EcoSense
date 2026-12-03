@@ -105,7 +105,7 @@ internal fun aiRecordsAreCompatible(records: List<AiRecordSummary>): Boolean {
 
 private fun Double.finite(): Double? = takeIf(Double::isFinite)
 
-internal fun analysisRecordFacts(record: AiRecordSummary): String {
+internal fun analysisRecordFacts(record: AiRecordSummary, heading: String = "主要观察"): String {
     val factor = PollutionType.entries.firstOrNull { it.name == record.factor }?.labelZh ?: record.factor
     val period = DayPeriod.entries.firstOrNull { it.name == record.period }?.labelZh
     fun reading(value: Double): String =
@@ -120,8 +120,15 @@ internal fun analysisRecordFacts(record: AiRecordSummary): String {
     val evaluation = record.evaluation
     val status = EvaluationStatus.entries.firstOrNull { it.name == evaluation.status }?.labelZh ?: evaluation.status
     return buildString {
-        appendLine("主要观察")
-        append(listOfNotNull(factor, period, record.durationSec?.let { "记录 $it 秒" }, "可用读数 ${record.sampleCount} 个")
+        appendLine(heading)
+        val source = when (record.source) {
+            "SENSOR" -> "传感器"
+            "MANUAL" -> "手动录入"
+            "EXCEL" -> "Excel"
+            else -> null
+        }
+        append(listOfNotNull(factor, record.metric, period, source, record.durationSec?.let { "记录 $it 秒" },
+            "可用读数 ${record.sampleCount} 个", if (record.calibrated) "已校准" else "未校准")
             .joinToString(" · "))
         appendLine()
         if (metrics.isNotEmpty()) append(metrics.joinToString("，")).append("。")
@@ -132,6 +139,8 @@ internal fun analysisRecordFacts(record: AiRecordSummary): String {
             append("${order}的首末差为 $sign${reading(trend.firstToLast)}。")
         } else if (record.sampleCount < 2) {
             append("可用读数不足以判断变化。")
+        } else {
+            append("时间或行序条件不足，暂无法计算首末变化。")
         }
         appendLine()
         appendLine()

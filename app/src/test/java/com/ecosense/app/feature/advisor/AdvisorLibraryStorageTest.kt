@@ -2,6 +2,7 @@ package com.ecosense.app.feature.advisor
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.ecosense.app.core.data.repository.StandardsEvaluator
 import com.ecosense.app.core.model.PollutionType
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.toList
@@ -24,10 +25,11 @@ class AdvisorLibraryStorageTest {
         assertThat(library.match("GB 3096 的 1 类区昼夜限值？").first().id).isEqualTo("noise-quality")
         assertThat(library.match("照明测量 GB/T 5700").first().id).isEqualTo("light-measurement")
         assertThat(library.match("你好")).isEmpty()
-        val (source, answer) = requireNotNull(library.noiseLimitAnswer("GB 3096 一类区的昼夜限值是多少？"))
-        assertThat(source.id).isEqualTo("noise-quality")
-        assertThat(answer).contains("昼间限值是 55 dB(A)")
-        assertThat(answer).contains("夜间限值是 45 dB(A)")
+        val answer = requireNotNull(AdvisorQuestion("GB 3096 一类区的昼夜限值是多少？")
+            .standardReply(null, library.standardRules, StandardsEvaluator()))
+        assertThat(answer.sourceIds).containsExactly("noise-quality")
+        assertThat(answer.text).contains("昼间限值是 55 dB(A)")
+        assertThat(answer.text).contains("夜间限值是 45 dB(A)")
     }
 
     @Test

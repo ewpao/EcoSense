@@ -82,19 +82,22 @@ internal fun RecordSelectionRow(
     details: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    enabled: Boolean = true
 ) {
     val colors = EcoSenseTheme.colors
+    val surface = if (compact) Modifier else Modifier.glassCard(selected = checked, cornerRadius = EcoSenseRadii.MenuItem)
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .glassCard(selected = checked, cornerRadius = EcoSenseRadii.MenuItem)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(end = 10.dp),
+            .then(surface)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(end = 10.dp, top = if (compact) 4.dp else 0.dp, bottom = if (compact) 4.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
+        Checkbox(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(horizontal = 12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = EcoSenseTypography.bodyMedium, maxLines = 1,
+            Text(title, style = EcoSenseTypography.bodyMedium, maxLines = if (compact) 2 else 1,
                 overflow = TextOverflow.Ellipsis, color = colors.text)
             Text(details, style = EcoSenseTypography.labelXs, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, color = colors.muted)

@@ -24,7 +24,8 @@ internal data class AiTurn(
     val sourceIds: List<String> = emptyList(),
     val experimentAttachment: List<AiExperimentAttachment> = emptyList(),
     val webSearch: Boolean = false,
-    val webSources: List<AiWebSource> = emptyList()
+    val webSources: List<AiWebSource> = emptyList(),
+    val interpretedExperimentRefs: List<String> = emptyList()
 )
 
 internal data class AiSendPreview(
@@ -98,6 +99,7 @@ internal class AiAdvisorViewModel(
     private var reportJob: Job? = null
     private var generatingReportId: String? = null
     private var reportGeneration = 0L
+    private var localContinuation: AdvisorContinuation? = null
 
     init {
         if (storage != null || byokStore != null) viewModelScope.launch {
@@ -162,7 +164,7 @@ internal class AiAdvisorViewModel(
 
     fun setByokEnabled(enabled: Boolean) {
         val profile = byokProfile ?: return
-        if (profile.enabled == enabled) return
+        if (_state.value.byokActive == enabled) return
         updateByok(profile.enabled(enabled), if (enabled) "已启用 API 问询。" else "已切回端侧问询。")
     }
 
@@ -214,6 +216,7 @@ internal class AiAdvisorViewModel(
             try {
                 if (value == null) storage.clear() else storage.save(value)
                 credential = value
+                localContinuation = null
                 _state.update {
                     it.copy(
                         hasCredential = value != null, access = null, turns = emptyList(), selectedIds = emptyList(),
@@ -277,6 +280,7 @@ internal class AiAdvisorViewModel(
             return
         }
         cancelTurn()
+        localContinuation = null
         _state.update {
             it.copy(
                 selectedIds = recordIds, selectedExperimentIds = experimentIds, turns = emptyList(), partial = null,
@@ -294,7 +298,7 @@ internal class AiAdvisorViewModel(
         cancelTurn()
         saveConversation()
         val item = AdvisorConversation(UUID.randomUUID().toString(), updatedAt = System.currentTimeMillis(),
-            draft = draft, recordIds = ids, experimentIds = experimentIds, byokProfileId = currentByokId())
+            draft = draft, recordIds = ids, experimentIds = experimentIds, byokProfileId = currentConnectionId())
         archive = AdvisorArchive(item.id, archive.conversations + item)
         showConversation(item)
         saveArchive()
@@ -323,7 +327,7 @@ internal class AiAdvisorViewModel(
         if (archive.activeId == id) {
             cancelTurn()
             val next = keep.maxByOrNull { it.updatedAt } ?: AdvisorConversation(UUID.randomUUID().toString(),
-                byokProfileId = currentByokId())
+                byokProfileId = currentConnectionId())
             archive = AdvisorArchive(next.id, keep.ifEmpty { listOf(next) })
             showConversation(next)
         } else archive = archive.copy(conversations = keep)
@@ -331,13 +335,14 @@ internal class AiAdvisorViewModel(
     }
 
     private fun showConversation(conversation: AdvisorConversation) {
+        localContinuation = conversation.localContinuation
         _state.update {
             it.copy(activeConversation = conversation.id, selectedIds = conversation.recordIds,
                 selectedExperimentIds = conversation.experimentIds,
                 turns = conversation.turns, draft = conversation.draft, partial = null, active = null,
                 preparing = false, preview = null, message = null, retryable = false, webSearchEnabled = false,
                 conversations = archive.conversations.sortedByDescending(AdvisorConversation::updatedAt),
-                conversationMatchesConnection = conversation.byokProfileId == currentByokId())
+                conversationMatchesConnection = conversation.byokProfileId == currentConnectionId())
         }
     }
 
@@ -347,6 +352,7 @@ internal class AiAdvisorViewModel(
             if (item.id == archive.activeId) item.copy(
                 turns = current.turns, recordIds = current.selectedIds, draft = current.draft,
                 experimentIds = current.selectedExperimentIds,
+                localContinuation = localContinuation,
                 updatedAt = if (touch) System.currentTimeMillis() else item.updatedAt
             ) else item
         })
@@ -384,6 +390,7 @@ internal class AiAdvisorViewModel(
             return
         }
         val version = ++generation
+        val continuation = localContinuation.takeIf { target.onDevice }
         _state.update { it.copy(preparing = true, partial = null, message = null, retryable = false) }
         turnJob = viewModelScope.launch {
             val prepared = try {
@@ -393,14 +400,14 @@ internal class AiAdvisorViewModel(
                     val experiments = withContext(io) { experimentSource.load(snapshot.selectedExperimentIds) }
                     if (experiments.size != snapshot.selectedExperimentIds.size) throw AiFailure("experiments_missing")
                     val request = buildRequest(question, snapshot.turns, emptyList())
-                        .copy(experiments = experiments.map(AiExperimentAttachment::summary))
+                        .copy(experiments = experiments.map(AiExperimentAttachment::summary), localContinuation = continuation)
                     AiSendPreview(request, emptyList(), experiments)
                 } else {
                     val attachments = withContext(io) { recordSource.load(snapshot.selectedIds) }
                     val summaries = attachments.map(AiAttachment::summary)
                     if (!aiRecordsAreCompatible(summaries)) throw AiFailure("records_incompatible")
                     val request = buildRequest(question, snapshot.turns, summaries)
-                        .copy(webSearch = snapshot.webSearchAvailable && snapshot.webSearchEnabled)
+                        .copy(webSearch = snapshot.webSearchAvailable && snapshot.webSearchEnabled, localContinuation = continuation)
                     AiSendPreview(request, attachments,
                         byokSettings = snapshot.byokSettings.takeIf { snapshot.byokActive })
                 }
@@ -456,6 +463,8 @@ internal class AiAdvisorViewModel(
         val reply = StringBuilder()
         var sourceIds = emptyList<String>()
         var webSources = emptyList<AiWebSource>()
+        var interpretedExperimentRefs = emptyList<String>()
+        var nextContinuation: AdvisorContinuation? = null
         var completed = false
         try {
             val introduction = prepared.request.productIntroduction(target.onDevice)
@@ -466,6 +475,10 @@ internal class AiAdvisorViewModel(
                 when (event) {
                     is AiEvent.Meta -> _state.update { it.copy(access = event.access) }
                     is AiEvent.Sources -> sourceIds = event.ids
+                    is AiEvent.Continuation -> if (target.onDevice) { nextContinuation = event.state }
+                    is AiEvent.ExperimentInterpretation -> if (target.onDevice) {
+                        interpretedExperimentRefs = event.refs
+                    }
                     is AiEvent.WebSources -> if (prepared.request.webSearch) {
                         webSources = event.links
                         _state.update { it.copy(active = it.active?.copy(webSources = webSources)) }
@@ -475,7 +488,8 @@ internal class AiAdvisorViewModel(
                         if (reply.length > 16_000) throw AiFailure("upstream_protocol")
                         _state.update {
                             it.copy(active = starting.copy(reply = displayReply(reply.toString(), target.onDevice),
-                                sourceIds = sourceIds, webSources = webSources))
+                                sourceIds = sourceIds, webSources = webSources,
+                                interpretedExperimentRefs = interpretedExperimentRefs))
                         }
                     }
                     AiEvent.Done -> completed = true
@@ -484,8 +498,10 @@ internal class AiAdvisorViewModel(
             val finalReply = displayReply(reply.toString(), target.onDevice).trim()
             if (!completed || finalReply.isBlank()) throw AiFailure("incomplete_reply")
             if (generation == version) {
+                localContinuation = nextContinuation
                 _state.update {
-                    val turn = starting.copy(reply = finalReply, sourceIds = sourceIds, webSources = webSources)
+                    val turn = starting.copy(reply = finalReply, sourceIds = sourceIds, webSources = webSources,
+                        interpretedExperimentRefs = interpretedExperimentRefs)
                     it.copy(active = null, turns = (it.turns + turn).takeLast(40))
                 }
                 saveConversation(touch = true)
@@ -537,7 +553,7 @@ internal class AiAdvisorViewModel(
                 val request = AiChatRequest(
                     UUID.randomUUID().toString(),
                     "这类记录下一次应该怎样布点、测量或校准？只写两到三项可操作的补测建议。避免复述本次读数、限值或合规结论，也避免猜测频段和污染源。",
-                    emptyList(), listOf(adviceContext)
+                    emptyList(), listOf(adviceContext), localReportAdvice = gateway.onDevice
                 )
                 fun reportText(advice: String) = if (advice.isBlank()) facts else "$facts\n\nAI 补测建议\n$advice"
                 setReport(id, AnalysisNoteState(note = previous, draft = facts, running = true))
@@ -555,7 +571,7 @@ internal class AiAdvisorViewModel(
                             setReport(id, AnalysisNoteState(note = previous, draft = draft, running = true))
                         }
                         AiEvent.Done -> completed = true
-                        is AiEvent.Meta, is AiEvent.WebSources -> Unit
+                        is AiEvent.Meta, is AiEvent.WebSources, is AiEvent.Continuation, is AiEvent.ExperimentInterpretation -> Unit
                     }
                 }
                 val text = displayReply(body.toString()).trim()
@@ -602,6 +618,8 @@ internal class AiAdvisorViewModel(
     private fun connectionMessage(code: String) {
         _state.update { it.copy(connectionMessage = aiErrorMessage(code)) }
     }
+
+    private fun currentConnectionId(): String? = byokProfile?.takeIf { it.enabled }?.id
 
     private fun baseCredential(): String? = if (gateway.onDevice) "" else credential
     private fun chatGateway(): AiGateway = byokGateway ?: gateway

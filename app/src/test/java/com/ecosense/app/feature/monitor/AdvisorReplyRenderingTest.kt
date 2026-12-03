@@ -15,22 +15,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import com.ecosense.app.core.model.Experiment
+import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.feature.advisor.AiAdvisorScreen
 import com.ecosense.app.feature.advisor.AiAdvisorState
+import com.ecosense.app.feature.advisor.AiExperimentAttachment
+import com.ecosense.app.feature.advisor.AiExperimentSummary
 import com.ecosense.app.feature.advisor.AiRecordPickerDialog
 import com.ecosense.app.feature.advisor.AiTurn
 import com.ecosense.app.feature.advisor.AiWebSource
+import com.ecosense.app.feature.advisor.ByokConnectionDialog
 import com.ecosense.app.feature.advisor.ByokSettings
 import com.ecosense.app.feature.advisor.ReferenceLibrary
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,16 +68,8 @@ class AdvisorReplyRenderingTest {
             }
         }
         val textBounds = composeRule.onNodeWithTag("rendered_reply").fetchSemanticsNode().boundsInRoot
-        val lightness = composeRule.runOnIdle {
-            val content = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
-            val composeView = (content.getChildAt(0) as ViewGroup).getChildAt(0)
-            val image = Bitmap.createBitmap(composeView.width, composeView.height, Bitmap.Config.ARGB_8888)
-            try {
-                composeView.draw(Canvas(image))
-                Color.luminance(image.getPixel((textBounds.right + 6).roundToInt(), textBounds.center.y.roundToInt()))
-            } finally {
-                image.recycle()
-            }
+        val lightness = renderAdvisorSurface { image ->
+            Color.luminance(image.getPixel((textBounds.right + 6).roundToInt(), textBounds.center.y.roundToInt()))
         }
         assertThat(lightness).isGreaterThan(0.001f)
         assertThat(lightness).isLessThan(0.12f)
@@ -105,5 +109,123 @@ class AdvisorReplyRenderingTest {
         composeRule.onNodeWithTag("ai_web_search").assertDoesNotExist()
         composeRule.onNodeWithText(source.title).performClick()
         composeRule.runOnIdle { assertThat(openedUrl).isEqualTo(source.url) }
+    }
+
+    @Test
+    fun experimentReplyKeepsMetricsVisibleAndMovesParametersIntoDetails() {
+        val first = AiExperimentSummary("E1", PollutionType.NOISE, 60.0, 52.0, 8.0, "dB(A)",
+            "接收点与实测基线相同。", true, "noise:false", mapOf("插入损失" to "8 dB"))
+        val second = first.copy(ref = "E2", after = 45.0, reduction = 15.0, parameters = mapOf("插入损失" to "15 dB"))
+        val fixtures = listOf(AiExperimentAttachment(first, "教室屏障 A"), AiExperimentAttachment(second, "教室屏障 B"))
+        val turn = mutableStateOf(AiTurn("对比这两项实验", "工具原始解读", emptyList(), experimentAttachment = fixtures,
+            interpretedExperimentRefs = listOf("E1", "E2")))
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize().background(EcoSenseTheme.colors.bg)) {
+                    val state = AiAdvisorState(true, null, connectionBusy = false, onDevice = true, turns = listOf(turn.value))
+                    AiAdvisorScreen(state, PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+                        ReferenceLibrary(), onReference = {}, onPickRecords = {}, onEdit = {}, onSend = {}, onStop = {})
+                }
+            }
+        }
+        composeRule.onNodeWithTag("ai_experiment_summary_E1").assertIsDisplayed()
+        composeRule.onAllNodesWithText("模型预测").assertCountEquals(2)
+        composeRule.onNodeWithTag("ai_experiment_comparison_E1_E2").assertIsDisplayed()
+        composeRule.onNodeWithText("工具原始解读").assertDoesNotExist()
+        composeRule.onNodeWithText("接收点与实测基线相同。").assertDoesNotExist()
+        writePreview("experiment-interpretation.png")
+        composeRule.onNodeWithTag("ai_experiment_details_E1").performClick()
+        composeRule.onNodeWithText("接收点与实测基线相同。").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_experiment_details_E1").performClick()
+        composeRule.onNodeWithText("接收点与实测基线相同。").assertDoesNotExist()
+        composeRule.onNodeWithTag("ai_experiment_difference_E1_E2").performClick()
+        composeRule.onNodeWithText("插入损失 · 8 dB → 15 dB").assertIsDisplayed()
+
+        composeRule.runOnIdle { turn.value = turn.value.copy(interpretedExperimentRefs = emptyList()) }
+        composeRule.onNodeWithTag("ai_experiment_attachments").assertIsDisplayed()
+        composeRule.onNodeWithText("工具原始解读").assertIsDisplayed()
+    }
+
+    @Test
+    fun experimentPickerAddsOnlyTheThreeSelectedItems() {
+        val experiments = (1..4).map { index ->
+            Experiment("e$index", PollutionType.NOISE, "隔声方案 $index", "点声源",
+                60.0, 52.0, 8.0, "dB(A)", "", "", index.toLong())
+        }
+        var picked: Pair<List<String>, Boolean>? = null
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = false) {
+                AiRecordPickerDialog(emptyList(), emptyList(), experiments,
+                    AiAdvisorState(true, null, onDevice = true, connectionBusy = false),
+                    onSetWebSearch = {}, onPick = { ids, experiment -> picked = ids to experiment }, onDismiss = {})
+            }
+        }
+        composeRule.onNodeWithTag("ai_picker_experiments").performClick()
+        for (index in 1..3) composeRule.onNodeWithTag("ai_choose_e$index").performClick().assertIsOn()
+        composeRule.onNodeWithTag("ai_choose_e4").assertIsNotEnabled()
+        composeRule.onNodeWithText("已选 3/3").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_use_experiments").performClick()
+        composeRule.runOnIdle { assertThat(picked).isEqualTo(listOf("e1", "e2", "e3") to true) }
+    }
+
+    @Test
+    fun connectionChooserSeparatesModeSelectionFromApiConfiguration() {
+        val state = mutableStateOf(AiAdvisorState(true, null, onDevice = true, byokAvailable = true,
+            connectionBusy = false))
+        var saved: Triple<String, String, String>? = null
+        var tested = 0
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = true) {
+                Box(Modifier.fillMaxSize().background(EcoSenseTheme.colors.bg)) {
+                    ByokConnectionDialog(state.value,
+                        onSave = { address, model, key ->
+                            saved = Triple(address, model, key)
+                            state.value = state.value.copy(byokActive = true, onDevice = false,
+                                byokSettings = ByokSettings.parse(address, model))
+                        },
+                        onToggle = { enabled -> state.value = state.value.copy(byokActive = enabled,
+                            onDevice = !enabled) },
+                        onClear = {}, onTest = { tested++ }, onDismiss = {})
+                }
+            }
+        }
+        composeRule.onNodeWithTag("ai_local_select").assertIsSelected()
+        composeRule.onNodeWithTag("ai_byok_base").assertDoesNotExist()
+        writePreview("ai-mode-selection.png")
+        composeRule.onNodeWithTag("ai_byok_configure").performClick()
+        composeRule.onNodeWithTag("ai_connection_mode").assertDoesNotExist()
+        composeRule.onNodeWithTag("ai_byok_base").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_byok_save").assertIsNotEnabled()
+        writePreview("ai-api-configuration.png")
+        composeRule.onNodeWithTag("ai_byok_key").performTextInput("offline-ui-fixture")
+        composeRule.onNodeWithTag("ai_byok_save").performClick()
+        composeRule.runOnIdle {
+            assertThat(saved).isEqualTo(Triple(ByokSettings.DeepSeek.baseUrl, ByokSettings.DeepSeek.model, "offline-ui-fixture"))
+        }
+        composeRule.onNodeWithTag("ai_byok_back").performClick()
+        composeRule.onNodeWithTag("ai_byok_toggle").assertIsSelected()
+        composeRule.onNodeWithTag("ai_test_connection").performClick()
+        composeRule.runOnIdle { assertThat(tested).isEqualTo(1) }
+        composeRule.onNodeWithTag("ai_local_select").performClick().assertIsSelected()
+    }
+
+    private fun writePreview(name: String) {
+        val directory = System.getenv("ECOSENSE_LAYOUT_PREVIEWS")?.let(::File) ?: return
+        directory.mkdirs()
+        renderAdvisorSurface { image ->
+            File(directory, name).outputStream().use { output -> image.compress(Bitmap.CompressFormat.PNG, 100, output) }
+        }
+    }
+
+    private fun <T> renderAdvisorSurface(read: (Bitmap) -> T): T = composeRule.runOnIdle {
+        val content = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
+        val composeView = (content.getChildAt(0) as ViewGroup).getChildAt(0)
+        val image = Bitmap.createBitmap(composeView.width, composeView.height, Bitmap.Config.ARGB_8888)
+        try {
+            composeView.draw(Canvas(image))
+            read(image)
+        } finally {
+            image.recycle()
+        }
     }
 }

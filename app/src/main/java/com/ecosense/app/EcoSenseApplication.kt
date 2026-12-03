@@ -109,7 +109,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 require(modelClass == AiAdvisorViewModel::class.java)
                 return AiAdvisorViewModel(
-                    LocalAiGateway(pocketEngine, referenceLibrary), null,
+                    LocalAiGateway(pocketEngine, referenceLibrary, standardsEvaluator) { monitoringRepository.getStandards() }, null,
                     MonitoringAiRecordSource(monitoringRepository),
                     storage = AdvisorStorage(appContext), referenceLibrary = referenceLibrary,
                     experimentSource = RepositoryAiExperimentSource(experimentRepository),

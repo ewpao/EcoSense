@@ -101,7 +101,7 @@ internal fun AiAdvisorScreen(
                 val hint = if (!state.configured) "AI 模型暂不可用。" else "请在系统设置中配置 AI 连接。"
                 Text(hint, Modifier.padding(horizontal = 6.dp), color = colors.muted, style = EcoSenseTypography.labelXs)
             }
-            itemsIndexed(turns) { index, turn ->
+            itemsIndexed(turns, key = { index, _ -> "${state.activeConversation}:$index" }) { index, turn ->
                 val pending = state.active === turn && index == turns.lastIndex
                 val interrupted = state.partial === turn && index == turns.lastIndex
                 AiConversationTurn(turn, pending, interrupted, references, onReference)
@@ -215,22 +215,17 @@ private fun AiConversationTurn(
                 turn.attachment.forEach { AiRecordFacts(it, showLocalName = true) }
             }
         }
-        if (turn.experimentAttachment.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth()
-                .glassCard(cornerRadius = EcoSenseRadii.AssistantBubble).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("本机实验结果", style = EcoSenseTypography.stationCapsule, color = colors.text)
-                turn.experimentAttachment.forEach {
-                    Text(it.localTitle, style = EcoSenseTypography.bodyMedium, color = colors.text)
-                    Text(experimentFacts(it.summary), style = EcoSenseTypography.labelXs, color = colors.muted)
-                }
-            }
+        val interpreted = turn.experimentAttachment.filter { it.summary.ref in turn.interpretedExperimentRefs }
+        val status = if (interrupted) "未完成" else "生成中".takeIf { pending && turn.reply.isNotEmpty() }
+        if (interpreted.isNotEmpty()) {
+            ExperimentInterpretationCard(interpreted, status, Modifier.testTag("ai_reply"))
+        } else {
+            if (turn.experimentAttachment.isNotEmpty()) ExperimentAttachmentSummary(turn.experimentAttachment)
+            AdvisorChatBubble(
+                text = turn.reply.ifEmpty { if (turn.webSearch) "正在等待联网回复…" else "正在生成…" },
+                isUser = false, modifier = Modifier.testTag("ai_reply"), status = status
+            )
         }
-        AdvisorChatBubble(
-            text = turn.reply.ifEmpty { if (turn.webSearch) "正在等待联网回复…" else "正在生成…" },
-            isUser = false, modifier = Modifier.testTag("ai_reply"),
-            status = if (interrupted) "未完成" else "生成中".takeIf { pending && turn.reply.isNotEmpty() }
-        )
         if (turn.sourceIds.isNotEmpty()) AdvisorReferences(turn.sourceIds, references, onReference)
         if (turn.webSources.isNotEmpty()) AdvisorWebSources(turn.webSources)
         else if (turn.webSearch && !pending && !interrupted) {

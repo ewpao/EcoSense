@@ -226,6 +226,42 @@ class AiAdvisorTest {
     }
 
     @Test
+    fun localToolInputsCommitOnlyAfterDoneAndResetWithAttachmentScope() = runTest {
+        withAdvisor(onDevice = true) { vm, gateway ->
+            val prior = AdvisorCalculationState(AdvisorFormula.LIGHT, mapOf(
+                "intensity" to AdvisorQuantity(100.0, AdvisorUnit.CANDELA)
+            ), waitingFor = "distance")
+            val uncommitted = prior.copy(waitingFor = "angle")
+            gateway.reply = { flowOf(AiEvent.Delta("请补充距离"), AiEvent.Continuation(prior), AiEvent.Done) }
+            vm.editDraft("已知光强 100 cd，求照度")
+            vm.prepareSend()
+            advanceUntilIdle()
+
+            gateway.reply = { flow {
+                emit(AiEvent.Delta("准备下一步"))
+                emit(AiEvent.Continuation(uncommitted))
+                awaitCancellation()
+            } }
+            vm.editDraft("2 m")
+            vm.prepareSend()
+            advanceUntilIdle()
+            assertThat(gateway.requests.last().localContinuation).isEqualTo(prior)
+            vm.stop()
+            advanceUntilIdle()
+
+            gateway.reply = { flowOf(AiEvent.Delta("请补充距离"), AiEvent.Continuation(prior), AiEvent.Done) }
+            vm.prepareSend()
+            advanceUntilIdle()
+            assertThat(gateway.requests.last().localContinuation).isEqualTo(prior)
+            vm.selectRecords(listOf("record"))
+            vm.editDraft("分析 R1")
+            vm.prepareSend()
+            advanceUntilIdle()
+            assertThat(gateway.requests.last().localContinuation).isNull()
+        }
+    }
+
+    @Test
     fun incompatibleAndDeletedRecordsNeverStartGeneration() = runTest {
         withAdvisor { vm, gateway ->
             vm.selectRecords(listOf("stored-a", "different-unit"))

@@ -2,11 +2,13 @@ package com.ecosense.app.feature.advisor
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -29,10 +31,13 @@ import com.ecosense.app.core.model.MonitoringSession
 import com.ecosense.app.core.model.displayTitle
 import com.ecosense.app.core.model.sourceLabel
 import com.ecosense.app.feature.monitor.RecordSelectionRow
+import com.ecosense.app.feature.monitor.usesMeasuredBaseline
 import com.ecosense.app.ui.shell.GlassDialog
 import com.ecosense.app.ui.shell.GlassDialogButton
+import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
+import com.ecosense.app.ui.theme.glassCard
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -131,8 +136,14 @@ internal fun AiRecordPickerDialog(
     data class Choice(val id: String, val title: String, val details: String)
     val choices = if (showExperiments) {
         experiments.map {
-            Choice(it.id, it.title,
-                "${it.pointId?.let(placeById::get) ?: "未归属地点"} · ${it.pollutionType.labelZh} · 教学模拟")
+            val factor = it.pollutionType.labelZh
+            val title = it.title.ifBlank { factor }
+            val details = listOfNotNull(
+                it.pointId?.let(placeById::get),
+                factor.takeUnless { value -> title.contains(value) },
+                if (it.usesMeasuredBaseline) "实测基线" else "教学模拟"
+            ).joinToString(" · ")
+            Choice(it.id, title, details)
         }
     } else {
         records.map {
@@ -157,24 +168,27 @@ internal fun AiRecordPickerDialog(
                     modifier = Modifier.testTag("ai_web_search"))
             }
         }
-        Text("关联资料", color = colors.text, style = EcoSenseTypography.stationCapsule)
         if (allowExperiments) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassDialogButton("监测记录", { showExperiments = false }, primary = !showExperiments,
                 modifier = Modifier.weight(1f).testTag("ai_picker_records"))
             GlassDialogButton("实验结果", { showExperiments = true }, primary = showExperiments,
                 modifier = Modifier.weight(1f).testTag("ai_picker_experiments"))
+        } else Text("监测记录", color = colors.text, style = EcoSenseTypography.stationCapsule)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (showExperiments) Spacer(Modifier.weight(1f))
+            else Text("同因子、同指标和单位可比较", Modifier.weight(1f),
+                style = EcoSenseTypography.labelXs, color = colors.muted)
+            Text("已选 ${selected.size}/3", style = EcoSenseTypography.tabularXs, color = colors.muted)
         }
-        val hint = if (showExperiments) "使用实验的参数和模拟结果。"
-            else "多条比较需要相同的因子、指标和单位。"
-        Text("已选 ${selected.size}/3。$hint",
-            style = EcoSenseTypography.labelXs, color = colors.muted)
         if (choices.isEmpty()) Text(
             if (showExperiments) "尚无已保存实验。可在监测页完成并保存实验。" else "尚无已保存记录。",
             style = EcoSenseTypography.bodyMedium, color = colors.muted
         )
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp).testTag("ai_picker_results"),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(choices, key = { it.id }) { choice ->
+        if (choices.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)
+            .glassCard(cornerRadius = EcoSenseRadii.MenuItem).testTag("ai_picker_results")) {
+            itemsIndexed(choices, key = { _, choice -> choice.id }) { index, choice ->
+                if (index > 0) HorizontalDivider(color = colors.divider)
                 RecordSelectionRow(
                     title = choice.title,
                     details = choice.details,
@@ -185,17 +199,21 @@ internal fun AiRecordPickerDialog(
                         if (showExperiments) selectedExperiments = ArrayList(next)
                         else selectedRecords = ArrayList(next)
                     },
-                    modifier = Modifier.testTag("ai_choose_${choice.id}")
+                    modifier = Modifier.testTag("ai_choose_${choice.id}"),
+                    compact = true,
+                    enabled = selected.size < 3 || choice.id in selected
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.hasAttachments) GlassDialogButton("解除关联", { onPick(emptyList(), false) },
-                modifier = Modifier.testTag("ai_remove_attachment"))
-            else GlassDialogButton("关闭", onDismiss)
-            GlassDialogButton(if (showExperiments) "使用已选实验" else "使用已选记录",
+                modifier = Modifier.weight(1f).testTag("ai_remove_attachment"))
+            else GlassDialogButton("关闭", onDismiss, Modifier.weight(1f))
+            val addLabel = if (selected.isNotEmpty()) "添加 ${selected.size} 项"
+                else if (showExperiments) "添加实验" else "添加记录"
+            GlassDialogButton(addLabel,
                 { onPick(selected, showExperiments) },
-                modifier = Modifier.testTag(if (showExperiments) "ai_use_experiments" else "ai_use_records"),
+                modifier = Modifier.weight(1f).testTag(if (showExperiments) "ai_use_experiments" else "ai_use_records"),
                 enabled = selected.isNotEmpty(), primary = true)
         }
     }
@@ -210,10 +228,14 @@ internal fun AiSendPreviewDialog(
     val colors = EcoSenseTheme.colors
     var showDetails by remember(preview) { mutableStateOf(false) }
     val byok = preview.byokSettings
-    val title = if (byok != null) "确认发送到 API" else "确认发送给通义千问"
+    val title = when {
+        byok != null -> "确认发送到 API"
+        else -> "确认发送给通义千问"
+    }
     GlassDialog(title, onDismiss) {
-        if (byok != null) Text("接收方 · ${byok.recipient} · ${byok.model}", style = EcoSenseTypography.labelXs,
-            color = colors.muted, modifier = Modifier.testTag("ai_preview_recipient"))
+        val recipient = byok?.let { "${it.recipient} · ${it.model}" }
+        if (recipient != null) Text("接收方 · $recipient", style = EcoSenseTypography.labelXs, color = colors.muted,
+            modifier = Modifier.testTag("ai_preview_recipient"))
         if (preview.request.webSearch) Text("已开启网页搜索。DeepSeek 可以根据本轮内容生成搜索词。",
             style = EcoSenseTypography.labelXs, color = colors.muted)
         Text("本轮问题", style = EcoSenseTypography.stationCapsule, color = colors.text)

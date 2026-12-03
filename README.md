@@ -6,13 +6,13 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 下载和安装
 
-打开 [v0.5.1 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.5.1)，在 **Assets** 中下载 `EcoSense-v0.5.1.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
+打开 [v0.5.2 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.5.2)，在 **Assets** 中下载 `EcoSense-v0.5.2.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
 
 | 安装项目 | 要求 |
 | --- | --- |
 | Android 版本 | 64 位 Android 8.0（API 26）或更高，支持 `arm64-v8a` 和 `x86_64` |
 | 应用包名 | `com.ecosense.app` |
-| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.1`，构建号 `25` |
+| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.2`，构建号 `26` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
 安装包内含约 192 MB 的模型文件，首次加载还需要约 192 MB 的可用存储空间。
@@ -124,11 +124,13 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 右上角「资料库」可按污染因子阅读 11 份标准与技术资料摘要、8 份计算模板和 5 份教学实验方案。实验方案包含器材、布点、操作、数据处理和适用条件，可离线阅读或在问询中调出。常见计算题可直接写上数值及单位。 [标准资料](app/src/main/assets/advisor_references.json) · [计算模板](app/src/main/assets/advisor_calculations.json) · [教学实验方案](app/src/main/assets/advisor_experiments.json)
 
+离线问询可以直接查内置标准限值、换算单位和对比已选记录。计算会展示公式和代入过程，缺少条件时可以下一条补上。比如发送「60 和 70 dB(A) 各持续 10 秒」，再问「第二段改成 20 秒」，可沿用同一题的数据重算。记录和实验分别引用 `R1`、`E1` 等编号。实验解读卡会显示基线、预测和变化量，点「参数与适用条件」可查看详情。
+
 内置权重为 `MNN-Pocket-0.3B-Instruct-Q4_1.gguf`，使用 llama.cpp b12800 的 Android CPU 推理组件。模型和运行库的许可证已随安装包附带。 [模型文件与许可证](https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-GGUF) · [llama.cpp b12800](https://github.com/ggml-org/llama.cpp/releases/tag/b12800)
 
 ## 自带 API Key
 
-在「系统设置 → AI 连接 → 配置 API Key」填写供应商的 **HTTPS Base URL**、模型 ID 和 API Key，再点「保存并启用」。支持返回 SSE 的 OpenAI 兼容 Chat Completions。Base URL 可填供应商给出的 API 根地址，也可填完整的 `/chat/completions` 地址。使用百炼时，从业务空间复制对应地域的端点和已开通的模型 ID。 [百炼兼容 Chat API](https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions)
+在「系统设置 → AI 连接」选择「自带 API Key」进入首次配置，已有账号可点该选项旁的「配置」。填写供应商的 **HTTPS Base URL**、模型 ID 和 API Key，再点「保存并启用」。支持返回 SSE 的 OpenAI 兼容 Chat Completions。Base URL 可填供应商给出的 API 根地址，也可填完整的 `/chat/completions` 地址。使用百炼时，从业务空间复制对应地域的端点和已开通的模型 ID。 [百炼兼容 Chat API](https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions)
 
 首次打开配置会预填 DeepSeek 官方地址 `https://api.deepseek.com` 和模型 `deepseek-flash`，填入自己的 Key 即可启用。在已填写其他服务时，可点「填入 DeepSeek 默认值」回到预设。官方 DeepSeek 接口使用非思考模式回复。 [DeepSeek 接入文档](https://api-docs.deepseek.com/en/) · [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
 

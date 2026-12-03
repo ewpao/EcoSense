@@ -441,6 +441,11 @@ internal fun EcoSenseRoute(
                 SystemSettingsDialog(
                     aiOnDevice = aiState.onDevice,
                     aiByokAvailable = aiState.byokAvailable,
+                    aiModeLabel = if (aiState.byokAvailable) when {
+                        aiState.historyLoading -> "正在读取 AI 设置"
+                        aiState.byokActive -> "当前使用自带 API Key"
+                        else -> "当前使用端侧 AI"
+                    } else null,
                     onDismiss = { systemSettingsOpen = false },
                     onOpenAiConnection = {
                         systemSettingsOpen = false
@@ -471,7 +476,8 @@ internal fun EcoSenseRoute(
                     aiConnectionOpen = false
                     systemSettingsOpen = true
                 }
-                if (aiState.byokAvailable) ByokConnectionDialog(aiState, advisor::saveByok, advisor::setByokEnabled,
+                if (aiState.byokAvailable) ByokConnectionDialog(
+                    aiState, advisor::saveByok, advisor::setByokEnabled,
                     advisor::clearByok, advisor::testConnection, dismiss)
                 else AiConnectionDialog(aiState, advisor::saveCredential, advisor::clearCredential, advisor::testConnection, dismiss)
             }

@@ -22,8 +22,47 @@ internal data class AiExperimentSummary(
     val reduction: Double,
     val unit: String,
     val conditions: String?,
-    val measuredBaseline: Boolean = false
+    val measuredBaseline: Boolean = false,
+    val modelId: String? = null,
+    val parameters: Map<String, String> = emptyMap()
 )
+
+internal data class ExperimentComparison(
+    val baseline: AiExperimentSummary,
+    val target: AiExperimentSummary,
+    val comparable: Boolean,
+    val reductionDifference: Double? = null,
+    val changedParameters: List<String> = emptyList(),
+    val conditionsDiffer: Boolean = false
+) {
+    val changeUnit: String get() = baseline.changeUnit()
+    val incompatibility: String
+        get() = "${baseline.ref} 与 ${target.ref} 的因子、模型或单位不同或缺失，无法直接比较降幅。"
+    val conditionsNote: String
+        get() = "基线或模型参数存在差别，两个结果可分别解读，单项措施的效果需要在相同条件下对照。"
+}
+
+internal fun compareExperiments(experiments: List<AiExperimentSummary>): List<ExperimentComparison> {
+    val baseline = experiments.firstOrNull() ?: return emptyList()
+    return experiments.drop(1).map { target ->
+        val comparable = baseline.factor == target.factor && baseline.unit.isNotBlank() &&
+            baseline.unit == target.unit && baseline.modelId != null && baseline.modelId == target.modelId
+        if (!comparable) return@map ExperimentComparison(baseline, target, comparable = false)
+        val changes = (baseline.parameters.keys + target.parameters.keys).filter { key ->
+            baseline.parameters[key] != target.parameters[key]
+        }
+        ExperimentComparison(baseline, target, comparable = true,
+            reductionDifference = (target.reduction - baseline.reduction).takeIf(Double::isFinite),
+            changedParameters = changes,
+            conditionsDiffer = changes.isNotEmpty() || baseline.measuredBaseline != target.measuredBaseline ||
+                baseline.before != target.before)
+    }
+}
+
+internal fun AiExperimentSummary.changeUnit() = if (unit == "dB(A)") "dB" else unit
+
+internal fun AiExperimentSummary.formatValue(value: Double, unit: String = this.unit): String =
+    if (factor == PollutionType.NOISE) formatAiNumber(value, unit) else simulationNumber(value)
 
 internal fun interface AiExperimentSource {
     suspend fun load(ids: List<String>): List<AiExperimentAttachment>
@@ -42,12 +81,26 @@ internal fun Experiment.summaryForAi(ref: String): AiExperimentSummary {
         throw AiFailure("experiment_read")
     }
     val simulation = TeachingSimulation.forExperiment(this)
-    val conditions = simulation?.let { lab ->
-        val result = lab.restore(this) ?: throw AiFailure("experiment_read")
-        val values = parameters.associate { it.paramKey to it.paramValue }
-        val settings = lab.fields.joinToString("，") { "${it.label} ${simulationNumber(values.getValue(it.key))} ${it.unit}" }
-        "${lab.modelName}。对比指标为${lab.metric}。$settings。${result.details.joinToString(" ")}"
-    } ?: noiseLabParameters()?.let { params ->
+    val restored = simulation?.let { it.restore(this) ?: throw AiFailure("experiment_read") }
+    val rawParameters = parameters.associate { it.paramKey to it.paramValue }
+    val noise = noiseLabParameters()
+    val parameterLabels = simulation?.fields?.associate { field ->
+        field.label to "${simulationNumber(rawParameters.getValue(field.key))} ${field.unit}".trimEnd()
+    } ?: noise?.let { params ->
+        buildMap {
+            if (!usesMeasuredBaseline) put("参考声级", "${formatAiNumber(params.l0Db, "dB")} dB")
+            if (!usesMeasuredBaseline || usesDistanceModel) {
+                put("参考距离", "${simulationNumber(params.r0Meters)} m")
+                put("接收距离", "${simulationNumber(params.rMeters)} m")
+            }
+            put("隔声屏障", if (params.barrierOn) "开启" else "关闭")
+            if (params.barrierOn) put("插入损失", "${formatAiNumber(params.insertionLossDb, "dB")} dB")
+        }
+    }.orEmpty()
+    val conditions = if (simulation != null && restored != null) {
+        val settings = parameterLabels.entries.joinToString("，") { "${it.key} ${it.value}" }
+        "${simulation.modelName}。对比指标为${simulation.metric}。$settings。${restored.details.joinToString(" ")}"
+    } else noise?.let { params ->
         fun db(value: Double) = formatAiNumber(value, "dB")
         val description = when {
             usesMeasuredBaseline && !usesDistanceModel -> "同一接收点的 LAeq 基线。"
@@ -60,13 +113,12 @@ internal fun Experiment.summaryForAi(ref: String): AiExperimentSummary {
     }
     return AiExperimentSummary(ref, pollutionType, beforeValue, afterValue, reduction,
         simulation?.unit ?: unit.takeIf { it in setOf("dB", "dB(A)", "lx", "m/s²", "℃", "V/m", "A/m", "μT", "W/m²") }.orEmpty(),
-        conditions, usesMeasuredBaseline)
+        conditions, usesMeasuredBaseline, simulation?.name ?: noise?.let { "noise:$usesDistanceModel" }, parameterLabels)
 }
 
 internal fun experimentFacts(summary: AiExperimentSummary): String {
     fun reading(value: Double): String {
-        val number = if (summary.factor == PollutionType.NOISE) formatAiNumber(value, summary.unit) else simulationNumber(value)
-        return "$number ${summary.unit}".trimEnd()
+        return "${summary.formatValue(value)} ${summary.unit}".trimEnd()
     }
     return buildString {
         appendLine("${summary.ref} · ${summary.factor.labelZh} · ${if (summary.measuredBaseline) "实测基线与模型预测" else "教学模拟"}")

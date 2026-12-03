@@ -20,6 +20,16 @@ data class EvaluationResult(
     val caveat: String? = null
 )
 
+internal fun List<StandardRule>.matchingRule(
+    factor: PollutionType,
+    zone: String?,
+    metric: String,
+    period: DayPeriod? = null
+): StandardRule? = firstOrNull {
+    it.pollutionType == factor && it.zoneCode == zone && it.metricSubType == metric &&
+        (period == null || it.dayPeriod == period)
+}
+
 class StandardsEvaluator {
 
     fun evaluate(
@@ -65,12 +75,8 @@ class StandardsEvaluator {
             "LAeq"
         }
 
-        val rule = standards.firstOrNull {
-            it.pollutionType == PollutionType.NOISE &&
-                it.zoneCode == point.noiseZoneCode &&
-                it.dayPeriod == m.dayPeriod &&
-                it.metricSubType == targetSubType
-        } ?: return unable("未找到匹配的 GB 3096—2008 规则，暂无法评价")
+        val rule = standards.matchingRule(PollutionType.NOISE, point.noiseZoneCode, targetSubType, m.dayPeriod)
+            ?: return unable("未找到匹配的 GB 3096—2008 规则，暂无法评价")
 
         val limit = rule.limitMax ?: return unable("标准限值缺失，暂无法评价")
         val status = classifyUpperLimit(m.value, limit)
@@ -107,12 +113,8 @@ class StandardsEvaluator {
             return unable("缺少昼间/夜间时段上下文，暂无法按 GB 10070—88 评价")
         }
 
-        val rule = standards.firstOrNull {
-            it.pollutionType == PollutionType.VIBRATION &&
-                it.zoneCode == zone &&
-                it.dayPeriod == m.dayPeriod &&
-                it.metricSubType == "VLZ"
-        } ?: return unable("所选功能区与监测时段未匹配到 GB 10070—88 规则，暂无法评价")
+        val rule = standards.matchingRule(PollutionType.VIBRATION, zone, "VLZ", m.dayPeriod)
+            ?: return unable("所选功能区与监测时段未匹配到 GB 10070—88 规则，暂无法评价")
 
         val limit = rule.limitMax ?: return unable("标准限值缺失，暂无法评价")
         val status = classifyUpperLimit(m.value, limit)
@@ -155,11 +157,7 @@ class StandardsEvaluator {
             ?: return unable("未匹配到 GB 8702—2014 频段限值，暂无法评价")
 
         val (zoneCode, limit) = bandResult
-        val rule = standards.firstOrNull {
-            it.pollutionType == PollutionType.ELECTROMAGNETIC &&
-                it.zoneCode == zoneCode &&
-                it.metricSubType == m.metricSubType
-        }
+        val rule = standards.matchingRule(PollutionType.ELECTROMAGNETIC, zoneCode, m.metricSubType)
         val status = classifyUpperLimit(m.value, limit)
         return EvaluationResult(
             status = status,
@@ -191,12 +189,8 @@ class StandardsEvaluator {
             return unable("缺少已校准的外部照度仪器读数，暂无法按 GB/T 35626—2017 评价")
         }
 
-        val rule = standards.firstOrNull {
-            it.pollutionType == PollutionType.LIGHT &&
-                it.zoneCode == zone &&
-                it.dayPeriod == m.dayPeriod &&
-                it.metricSubType == "ILLUMINANCE_V"
-        } ?: return unable("未找到匹配的 GB/T 35626—2017 规则，暂无法评价")
+        val rule = standards.matchingRule(PollutionType.LIGHT, zone, "ILLUMINANCE_V", m.dayPeriod)
+            ?: return unable("未找到匹配的 GB/T 35626—2017 规则，暂无法评价")
 
         val limit = rule.limitMax ?: return unable("标准限值缺失，暂无法评价")
         if (m.value < 0.0) {
@@ -230,11 +224,7 @@ class StandardsEvaluator {
             if (!m.calibrated) return unable("缺少已校准的专业 WBGT 仪器读数，暂无法评价")
             val gradeZone = m.season
             val rule = if (!gradeZone.isNullOrBlank()) {
-                standards.firstOrNull {
-                    it.pollutionType == PollutionType.THERMAL &&
-                        it.metricSubType == "WBGT" &&
-                        it.zoneCode == gradeZone
-                }
+                standards.matchingRule(PollutionType.THERMAL, gradeZone, "WBGT")
             } else {
                 null
             } ?: return unable("缺少 GBZ 2.2—2007 劳动强度与接触时间率分级（如 GRADE_I_100），暂无法评价")
@@ -265,11 +255,8 @@ class StandardsEvaluator {
             return unable("热环境指标 ${m.metricSubType} 不适用于 GB/T 18883—2022 室内温度评价，暂无法评价")
         }
 
-        val rule = standards.firstOrNull {
-            it.pollutionType == PollutionType.THERMAL &&
-                it.zoneCode == seasonKey &&
-                it.metricSubType == "AMBIENT_TEMP_INDOOR"
-        } ?: return unable("未找到匹配的 GB/T 18883—2022 规则，暂无法评价")
+        val rule = standards.matchingRule(PollutionType.THERMAL, seasonKey, "AMBIENT_TEMP_INDOOR")
+            ?: return unable("未找到匹配的 GB/T 18883—2022 规则，暂无法评价")
 
         val minLimit = rule.limitMin ?: return unable("温度下限缺失，暂无法评价")
         val maxLimit = rule.limitMax ?: return unable("温度上限缺失，暂无法评价")
@@ -287,7 +274,8 @@ class StandardsEvaluator {
         )
     }
 
-    private fun resolveGb8702BandLimit(freqHz: Double, metricSubType: String): Pair<String, Double>? {
+    internal fun resolveGb8702BandLimit(freqHz: Double, metricSubType: String): Pair<String, Double>? {
+        if (!freqHz.isFinite() || freqHz !in 1.0..300_000_000_000.0) return null
         return when {
             freqHz < 8.0 -> "1Hz-8Hz" to when (metricSubType) {
                 "EMF_E" -> 8000.0

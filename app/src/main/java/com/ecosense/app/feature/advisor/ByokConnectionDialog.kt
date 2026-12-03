@@ -1,29 +1,42 @@
 package com.ecosense.app.feature.advisor
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ecosense.app.ui.shell.GlassDialog
 import com.ecosense.app.ui.shell.GlassDialogButton
+import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
+import com.ecosense.app.ui.theme.glassCard
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ByokConnectionDialog(
     state: AiAdvisorState,
@@ -35,66 +48,147 @@ internal fun ByokConnectionDialog(
 ) {
     val colors = EcoSenseTheme.colors
     val saved = state.byokSettings
-    val initial = saved ?: ByokSettings.DeepSeek
-    var configuring by rememberSaveable { mutableStateOf(false) }
-    var address by rememberSaveable(saved) { mutableStateOf(initial.baseUrl) }
-    var model by rememberSaveable(saved) { mutableStateOf(initial.model) }
-    var key by remember(saved) { mutableStateOf("") }
     val canChange = !state.connectionBusy && !state.historyLoading
-    GlassDialog("AI 连接", onDismiss) {
-        Text(if (state.byokActive) "当前问询 · 自带 API Key" else "当前问询 · 端侧模型",
-            color = colors.text, style = EcoSenseTypography.stationCapsule, modifier = Modifier.testTag("ai_connection_mode"))
-        if (!state.byokActive) Text("$LOCAL_AI_MODEL · GGUF Q4_1", color = colors.muted, style = EcoSenseTypography.labelXs)
+    var configuring by rememberSaveable { mutableStateOf(false) }
+    if (configuring) {
+        key("configuration") {
+            ByokConfigurationDialog(state, canChange, onSave, onClear, onBack = { configuring = false })
+        }
+        return
+    }
+
+    key("connection_modes") {
+        GlassDialog("AI 连接", onDismiss) {
+            Column(
+                Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
+                    .selectableGroup().testTag("ai_connection_mode")
+            ) {
+                AiModeRow("端侧 AI", "本机离线 · $LOCAL_AI_MODEL",
+                    selected = !state.byokActive, enabled = canChange,
+                    onSelect = {
+                        if (state.byokActive) onToggle(false)
+                    }, modifier = Modifier.testTag("ai_local_select"))
+
+                if (state.byokAvailable) {
+                    HorizontalDivider(color = colors.divider)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AiModeRow(
+                            "自带 API Key", saved?.let { "${it.model} · ${it.endpoint.host}" } ?: "选择后配置服务",
+                            selected = state.byokActive, enabled = canChange,
+                            onSelect = { if (saved == null) configuring = true else onToggle(true) },
+                            modifier = Modifier.weight(1f).testTag(if (saved == null) "ai_byok_configure" else "ai_byok_toggle")
+                        )
+                        if (saved != null) {
+                            TextButton(onClick = { configuring = true }, enabled = canChange,
+                                modifier = Modifier.padding(end = 3.dp).testTag("ai_byok_configure")) {
+                                Text("配置", color = if (canChange) colors.text else colors.muted,
+                                    style = EcoSenseTypography.labelXs)
+                            }
+                        }
+                    }
+                }
+            }
+            if (state.byokActive) {
+                Text("测试会发送一条短消息，按服务商计费。", color = colors.muted, style = EcoSenseTypography.labelXs)
+            }
+            ConnectionMessage(state.connectionMessage)
+            val testLabel = if (state.byokActive) "测试 API" else "测试模型"
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassDialogButton(testLabel, onTest, enabled = canChange && !state.busy,
+                    modifier = Modifier.weight(1f).testTag("ai_test_connection"))
+                GlassDialogButton("完成", onDismiss, Modifier.weight(1f), primary = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiModeRow(
+    title: String,
+    detail: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = EcoSenseTheme.colors
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 58.dp)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled,
+            colors = RadioButtonDefaults.colors(selectedColor = colors.text, unselectedColor = colors.muted))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = colors.text, style = EcoSenseTypography.stationCapsule)
+            Text(detail, color = colors.muted, style = EcoSenseTypography.labelXs,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ByokConfigurationDialog(
+    state: AiAdvisorState,
+    canChange: Boolean,
+    onSave: (String, String, String) -> Unit,
+    onClear: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = EcoSenseTheme.colors
+    val saved = state.byokSettings
+    val defaults = ByokSettings.DeepSeek
+    var address by rememberSaveable(saved?.baseUrl) { mutableStateOf(saved?.baseUrl ?: defaults.baseUrl) }
+    var model by rememberSaveable(saved?.model) { mutableStateOf(saved?.model ?: defaults.model) }
+    var apiKey by remember(saved) { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
+
+    GlassDialog("配置 API 连接", onBack) {
+        if (address != defaults.baseUrl || model != defaults.model) {
+            TextButton(onClick = {
+                address = defaults.baseUrl
+                model = defaults.model
+                apiKey = ""
+            }, enabled = canChange, modifier = Modifier.align(Alignment.End).testTag("ai_byok_deepseek")) {
+                Text("填入 DeepSeek 默认值", color = if (canChange) colors.text else colors.muted)
+            }
+        }
+        OutlinedTextField(address, { address = it.take(512) }, Modifier.fillMaxWidth().testTag("ai_byok_base"),
+            label = { Text("HTTPS Base URL") }, enabled = canChange, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        OutlinedTextField(model, { model = it.take(160) }, Modifier.fillMaxWidth().testTag("ai_byok_model"),
+            label = { Text("模型 ID") }, enabled = canChange, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+        OutlinedTextField(apiKey, { apiKey = it.take(512) }, Modifier.fillMaxWidth().testTag("ai_byok_key"),
+            label = { Text("API Key") }, enabled = canChange, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+        if (attempted) ConnectionMessage(state.connectionMessage)
         if (saved != null) {
-            Text("${saved.model} · ${saved.recipient}", color = colors.muted, style = EcoSenseTypography.bodyMedium)
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (saved != null) {
-                GlassDialogButton(if (state.byokActive) "切回端侧" else "启用已保存 API", { onToggle(!state.byokActive) },
-                    enabled = canChange, modifier = Modifier.testTag("ai_byok_toggle"))
-                GlassDialogButton("清除 Key", { key = ""; onClear() }, enabled = canChange,
-                    modifier = Modifier.testTag("ai_byok_clear"))
+            TextButton(onClick = { attempted = true; apiKey = ""; onClear() }, enabled = canChange,
+                modifier = Modifier.align(Alignment.End).testTag("ai_byok_clear")) {
+                Text("清除配置", color = colors.muted, style = EcoSenseTypography.labelXs)
             }
-            GlassDialogButton(if (configuring) "收起配置" else "配置 API Key", {
-                configuring = !configuring
-                if (!configuring) key = ""
-            }, enabled = canChange, modifier = Modifier.testTag("ai_byok_configure"))
         }
-        if (configuring) {
-            Text("可使用 DeepSeek 或填写其他兼容服务。API Key 由手机加密保存。",
-                color = colors.muted, style = EcoSenseTypography.labelXs)
-            if (address != ByokSettings.DeepSeek.baseUrl || model != ByokSettings.DeepSeek.model) {
-                GlassDialogButton("填入 DeepSeek 默认值", {
-                    address = ByokSettings.DeepSeek.baseUrl
-                    model = ByokSettings.DeepSeek.model
-                    key = ""
-                }, enabled = canChange, modifier = Modifier.testTag("ai_byok_deepseek"))
-            }
-            OutlinedTextField(address, { address = it.take(512) }, Modifier.fillMaxWidth().testTag("ai_byok_base"),
-                label = { Text("HTTPS Base URL") }, placeholder = { Text(ByokSettings.DeepSeek.baseUrl) },
-                enabled = canChange, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            OutlinedTextField(model, { model = it.take(160) }, Modifier.fillMaxWidth().testTag("ai_byok_model"),
-                label = { Text("模型 ID") }, placeholder = { Text(ByokSettings.DeepSeek.model) }, enabled = canChange,
-                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
-            OutlinedTextField(key, { key = it.take(512) }, Modifier.fillMaxWidth().testTag("ai_byok_key"),
-                label = { Text("API Key") }, enabled = canChange, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassDialogButton("返回", onBack, Modifier.weight(1f).testTag("ai_byok_back"))
             GlassDialogButton("保存并启用", {
-                val value = key
-                if (validApiKey(value.trim()) && runCatching { ByokSettings.parse(address, model) }.isSuccess) key = ""
+                attempted = true
+                val value = apiKey
+                if (validApiKey(value.trim()) && runCatching { ByokSettings.parse(address, model) }.isSuccess) apiKey = ""
                 onSave(address, model, value)
-            }, enabled = canChange && address.isNotBlank() && model.isNotBlank() && key.isNotBlank(), primary = true,
-                modifier = Modifier.testTag("ai_byok_save"))
+            }, enabled = canChange && address.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(), primary = true,
+                modifier = Modifier.weight(1.35f).testTag("ai_byok_save"))
         }
-        if (state.byokActive) Text("测试会发出一条短消息。API 用量由供应商计费。",
-            color = colors.muted, style = EcoSenseTypography.labelXs)
-        state.connectionMessage?.let {
-            Text(it, color = colors.muted, style = EcoSenseTypography.labelXs, modifier = Modifier.testTag("ai_connection_message"))
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            GlassDialogButton(if (state.byokActive) "测试 API" else "测试模型", onTest,
-                enabled = canChange && !state.busy, modifier = Modifier.testTag("ai_test_connection"))
-            GlassDialogButton("完成", onDismiss, primary = true)
-        }
+    }
+}
+
+@Composable
+private fun ConnectionMessage(message: String?) {
+    if (message != null) {
+        Text(message, color = EcoSenseTheme.colors.muted, style = EcoSenseTypography.labelXs,
+            modifier = Modifier.testTag("ai_connection_message"))
     }
 }

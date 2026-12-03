@@ -50,7 +50,9 @@ internal data class AiChatRequest(
     val history: List<AiHistoryMessage>,
     val records: List<AiRecordSummary>,
     @Transient val experiments: List<AiExperimentSummary> = emptyList(),
-    @Transient val webSearch: Boolean = false
+    @Transient val webSearch: Boolean = false,
+    @Transient val localContinuation: AdvisorContinuation? = null,
+    @Transient val localReportAdvice: Boolean = false
 )
 
 @Serializable
@@ -75,6 +77,8 @@ internal sealed interface AiEvent {
     data class Sources(val ids: List<String>) : AiEvent
     data class WebSources(val links: List<AiWebSource>) : AiEvent
     data class Delta(val text: String) : AiEvent
+    data class Continuation(val state: AdvisorContinuation) : AiEvent
+    data class ExperimentInterpretation(val refs: List<String>) : AiEvent
     data object Done : AiEvent
 }
 
