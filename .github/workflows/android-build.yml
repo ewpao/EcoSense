@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, cloud-build]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -26,7 +26,21 @@ jobs:
       - name: Check Gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
       - name: Install Android toolchain
-        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$sdk/cmdline-tools"
+          zip="$RUNNER_TEMP/android-command-line-tools.zip"
+          curl --fail --location --retry 3 --output "$zip" https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          echo "5fdcc763663eefb86a5b8879697aa6088b041e70  $zip" | sha1sum --check
+          unzip -q "$zip" -d "$RUNNER_TEMP/android-command-line-tools"
+          mv "$RUNNER_TEMP/android-command-line-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          tool="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          # yes can get SIGPIPE after sdkmanager finishes; retain sdkmanager's exit status.
+          (set +o pipefail; yes | "$tool" --sdk_root="$sdk" --licenses)
+          "$tool" --sdk_root="$sdk" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - name: Verify and prepare offline AI inputs
         run: bash tools/prepare-offline-ai.sh
       - name: Build APK, lint, and unit tests
