@@ -108,7 +108,8 @@ internal fun encodeByokRequest(settings: ByokSettings, request: AiChatRequest, m
     if (request.experiments.isNotEmpty()) throw AiFailure("experiment_local_only")
     if (request.webSearch && !settings.supportsWebSearch) throw AiFailure("web_search_unavailable")
     val system = buildString {
-        append("你是 EcoSense 物理性污染课程助手。请用中文解释测量方法和治理建议。")
+        appendLine(advisorProductContext)
+        append("请用中文解释测量方法和治理建议。")
         append("如果附带记录，按 R 编号引用本机提供的摘要，保留数值、单位和评价原因。缺少条件时说明缺项。")
         if (request.webSearch) {
             append("用户开启了网页搜索。需要外部资料时优先检索官方来源，搜索词使用公开主题和标准名称。")

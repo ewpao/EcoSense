@@ -168,7 +168,11 @@ internal fun AiAdvisorScreen(
                     if (state.busy) ChatIcon(Icons.Outlined.Stop, "停止生成", "ai_stop", true, onStop)
                     else ChatIcon(
                         Icons.Outlined.ArrowUpward,
-                        if (state.retryable) "重试" else if (state.selectedIds.isNotEmpty()) "预览解读" else "发送",
+                        when {
+                            state.retryable -> "重试"
+                            !state.onDevice && state.selectedIds.isNotEmpty() -> "预览发送"
+                            else -> "发送"
+                        },
                         "ai_send", canSend, { focus.clearFocus(); onSend() }
                     )
                 }

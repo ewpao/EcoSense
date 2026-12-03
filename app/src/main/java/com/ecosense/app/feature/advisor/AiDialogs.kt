@@ -205,17 +205,12 @@ internal fun AiRecordPickerDialog(
 internal fun AiSendPreviewDialog(
     preview: AiSendPreview,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    onDevice: Boolean = false
+    onDismiss: () -> Unit
 ) {
     val colors = EcoSenseTheme.colors
     var showDetails by remember(preview) { mutableStateOf(false) }
     val byok = preview.byokSettings
-    val title = when {
-        byok != null -> "确认发送到 API"
-        onDevice -> "确认本机 AI 解读"
-        else -> "确认发送给通义千问"
-    }
+    val title = if (byok != null) "确认发送到 API" else "确认发送给通义千问"
     GlassDialog(title, onDismiss) {
         if (byok != null) Text("接收方 · ${byok.recipient} · ${byok.model}", style = EcoSenseTypography.labelXs,
             color = colors.muted, modifier = Modifier.testTag("ai_preview_recipient"))
@@ -223,28 +218,21 @@ internal fun AiSendPreviewDialog(
             style = EcoSenseTypography.labelXs, color = colors.muted)
         Text("本轮问题", style = EcoSenseTypography.stationCapsule, color = colors.text)
         Text(preview.request.question, style = EcoSenseTypography.bodyMedium, color = colors.text)
-        val hasExperiments = preview.experimentAttachment.isNotEmpty()
-        Text(if (hasExperiments) "实验摘要" else "化名摘要", style = EcoSenseTypography.stationCapsule, color = colors.text)
+        Text("化名摘要", style = EcoSenseTypography.stationCapsule, color = colors.text)
         preview.attachment.forEach { AiRecordFacts(it, showLocalName = false) }
-        preview.experimentAttachment.forEach {
-            Text(experimentFacts(it.summary), style = EcoSenseTypography.bodyMedium, color = colors.text)
-        }
         TextButton(onClick = { showDetails = !showDetails }) {
-            val details = if (onDevice) "解读明细" else "发送明细"
-            Text(if (showDetails) "收起$details" else "查看$details · 随附 ${preview.request.history.size} 条消息")
+            Text(if (showDetails) "收起发送明细" else "查看发送明细 · 随附 ${preview.request.history.size} 条消息")
         }
         if (showDetails) {
             val raw = remember(preview) {
                 if (byok != null) aiPreviewJson.encodeToString(Json.parseToJsonElement(encodeByokRequest(byok, preview.request)))
-                else if (hasExperiments) preview.request.history.joinToString("\n\n") { "${it.role}\n${it.text}" }
-                    .ifEmpty { "本轮未带入历史对话。" }
                 else aiPreviewJson.encodeToString(preview.request)
             }
             Text(raw, style = EcoSenseTypography.labelXs, color = colors.muted)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassDialogButton("返回", onDismiss)
-            GlassDialogButton(if (onDevice) "确认解读" else "确认发送", onConfirm,
+            GlassDialogButton("确认发送", onConfirm,
                 modifier = Modifier.testTag("ai_confirm_send"), primary = true)
         }
     }

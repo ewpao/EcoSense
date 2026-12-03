@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -414,7 +415,7 @@ internal class AiAdvisorViewModel(
                 return@launch
             }
             if (version != generation) return@launch
-            if (prepared.attachment.isNotEmpty()) {
+            if (!target.onDevice && prepared.attachment.isNotEmpty()) {
                 _state.update { it.copy(preparing = false, preview = prepared) }
             } else {
                 generate(target, token, prepared, version)
@@ -431,7 +432,7 @@ internal class AiAdvisorViewModel(
         val prepared = snapshot.preview ?: return
         val token = chatCredential() ?: return
         val target = chatGateway()
-        if (snapshot.busy || snapshot.connectionBusy || !snapshot.conversationMatchesConnection ||
+        if (target.onDevice || snapshot.busy || snapshot.connectionBusy || !snapshot.conversationMatchesConnection ||
             prepared.byokSettings != snapshot.byokSettings.takeIf { snapshot.byokActive }) return
         val version = ++generation
         _state.update { it.copy(preview = null, preparing = true) }
@@ -457,7 +458,10 @@ internal class AiAdvisorViewModel(
         var webSources = emptyList<AiWebSource>()
         var completed = false
         try {
-            target.chat(token, prepared.request).collect { event ->
+            val introduction = prepared.request.productIntroduction(target.onDevice)
+            val events = if (introduction != null) flowOf(AiEvent.Delta(introduction), AiEvent.Done)
+                else target.chat(token, prepared.request)
+            events.collect { event ->
                 if (generation != version) return@collect
                 when (event) {
                     is AiEvent.Meta -> _state.update { it.copy(access = event.access) }

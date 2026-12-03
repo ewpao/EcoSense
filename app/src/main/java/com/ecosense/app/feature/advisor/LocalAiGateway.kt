@@ -55,18 +55,18 @@ internal class LocalAiGateway(
             listOf("无法评价", "不能评价", "评价原因").any(request.question::contains) &&
             listOf("均值", "差异", "趋势", "数值", "比较", "最高", "最低", "时长").none(request.question::contains)
         val instructions = if (governance != null) {
-            "你是 EcoSense 课程治理助手。根据所附本地资料，用短句解释可先做的措施、适用条件和复测办法。" +
+            "根据所附本地资料，用短句解释可先做的措施、适用条件和复测办法。" +
                 "把资料建议、实测记录、本机评价和教学模拟分别标明，保留原数值与单位。条件缺少时指出缺项，不推定达标或具体降幅。"
         } else if (request.experiments.isNotEmpty()) {
             """
-            你是 EcoSense 的物理性污染实验助手。用简短中文解释 E 编号对应的教学模拟。
+            用简短中文解释 E 编号对应的教学模拟。
             以本机计算的前值、后值及前减后为准。说明模型、参数和适用条件，未知条件直接说明缺失。
             比较实验时先说明参数是否一致。模拟只用于解释变化，现场达标仍需实测和相应标准。
             """.trimIndent()
         } else if (reasonsOnly) {
-            "你是 EcoSense 的环境监测助手。按照本机给出的评价原因回答问题。如有已知的补齐条件，可告诉用户怎么补。用简短中文纯文本直接作答。"
+            "按照本机给出的评价原因回答问题。如有已知的补齐条件，可告诉用户怎么补。用简短中文纯文本直接作答。"
         } else """
-            你是 EcoSense 的环境监测助手。直接用简短中文回答问题，说明原因和下一步。
+            直接用简短中文回答问题，说明原因和下一步。
             使用已知的记录事实，保留数值和单位。评价原因以本机给出的原因字段为准。不要把其他状态当作评价原因。
             资料适用时按资料回答。不要猜测功能区类别、限值或测量结果。
             计算题按资料模板列出已知量和单位、公式、代入步骤与结果。条件缺少时指出需要补充什么。
@@ -76,6 +76,7 @@ internal class LocalAiGateway(
             ?: PollutionType.entries.firstOrNull { it.name == request.records.firstOrNull()?.factor }
         val articles = governance?.let(::listOf) ?: if (reasonsOnly) emptyList() else references.match(request.question, factor)
         val system = buildString {
+            appendLine(advisorProductContext)
             append(instructions)
             if (articles.isNotEmpty()) {
                 appendLine()

@@ -67,6 +67,8 @@ class OpenAiCompatibleGatewayTest {
             assertEquals(config.endpoint, request.url)
             assertFalse(raw.contains("synthetic-test-key"))
             val json = Json.parseToJsonElement(raw).jsonObject
+            val systemMessage = json.getValue("messages").jsonArray.first().jsonObject.getValue("content").jsonPrimitive.content
+            assertTrue(systemMessage.startsWith(advisorProductContext))
             assertEquals(if (index == 0) 16 else 1_024, json.getValue("max_tokens").jsonPrimitive.int)
             assertFalse("tools" in json)
         }

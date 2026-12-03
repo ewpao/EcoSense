@@ -84,6 +84,51 @@ class AiAdvisorTest {
     }
 
     @Test
+    fun identityAndPurposeUseActualApplicationFeatures() = runTest {
+        for (onDevice in listOf(true, false)) {
+            withAdvisor(onDevice = onDevice) { vm, gateway ->
+                for (question in listOf("你是谁", "请问 EcoSense 是做什么的？", "你是谁？这款应用有什么用？")) {
+                    vm.editDraft(question)
+                    vm.prepareSend()
+                    advanceUntilIdle()
+
+                    val reply = vm.state.value.turns.last().reply
+                    assertThat(reply).contains("EcoSense 的问询助手")
+                    assertThat(reply).contains("物理性污染控制")
+                    for (factor in PollutionType.entries) assertThat(reply).contains(factor.labelZh)
+                    assertThat(reply).contains("导出报告")
+                    assertThat(reply).doesNotContain("空气质量")
+                    assertThat(reply).doesNotContain("水质")
+                }
+                assertThat(gateway.requests).isEmpty()
+
+                vm.editDraft("你是谁？噪声治理后怎样复测？")
+                vm.prepareSend()
+                advanceUntilIdle()
+                assertThat(gateway.requests.single().question).isEqualTo("你是谁？噪声治理后怎样复测？")
+            }
+        }
+    }
+
+    @Test
+    fun localRecordAnalysisStartsWithTheSelectedSummariesAndNoPreview() = runTest {
+        withAdvisor(onDevice = true) { vm, gateway ->
+            vm.selectRecords(listOf("stored-a", "stored-b"))
+            vm.editDraft("分析")
+            vm.prepareSend()
+            advanceUntilIdle()
+
+            assertThat(vm.state.value.preview).isNull()
+            assertThat(gateway.requests.single().records.map(AiRecordSummary::ref)).containsExactly("R1", "R2").inOrder()
+            val turn = vm.state.value.turns.single()
+            assertThat(turn.question).isEqualTo("分析")
+            assertThat(turn.attachment.map(AiAttachment::localTitle))
+                .containsExactly("内部记录 stored-a", "内部记录 stored-b").inOrder()
+            assertThat(turn.reply).isNotEmpty()
+        }
+    }
+
+    @Test
     fun analysisReportStartsWithMeasuredRangeAndSeparateMeanAndLeq() = runTest {
         val summary = sampleSummary("R1").copy(
             source = "SENSOR", calibrated = true, durationSec = 10, sampleCount = 10,
@@ -269,8 +314,7 @@ class AiAdvisorTest {
             vm.editDraft("为什么无法评价？")
             vm.prepareSend()
             advanceUntilIdle()
-            vm.confirmSend()
-            advanceUntilIdle()
+            assertThat(vm.state.value.preview).isNull()
             val recordConversation = vm.state.value.activeConversation
             vm.selectExperiments(listOf("experiment-local"))
             assertThat(vm.state.value.activeConversation).isNotEqualTo(recordConversation)

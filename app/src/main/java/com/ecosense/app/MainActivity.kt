@@ -511,7 +511,7 @@ internal fun EcoSenseRoute(
                         aiRecordPicker = false
                     }, onDismiss = { aiRecordPicker = false })
             }
-            aiPreview?.let { AiSendPreviewDialog(it, advisor::confirmSend, advisor::dismissPreview, aiState.onDevice) }
+            aiPreview?.let { AiSendPreviewDialog(it, advisor::confirmSend, advisor::dismissPreview) }
             CalibrationSheet(
                 isOpen = uiState.showCalibrationSheet,
                 includeNoiseSettings = uiState.activeFactor == PollutionType.NOISE,
