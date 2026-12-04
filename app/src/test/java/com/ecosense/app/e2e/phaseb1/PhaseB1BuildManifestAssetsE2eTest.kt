@@ -3,6 +3,7 @@ package com.ecosense.app.e2e.phaseb1
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import com.ecosense.app.BuildConfig
 import com.ecosense.app.core.data.seed.KnowledgeSeedDto
 import com.ecosense.app.core.data.seed.StandardSeedDto
 import com.ecosense.app.core.model.PollutionType
@@ -56,7 +57,10 @@ class PhaseB1BuildManifestAssetsE2eTest {
     fun t1_f18_05_and_t2_f18_04_assetsAndSdkMetadataConformToSchemasAndStandards() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appInfo = context.applicationInfo
-        assertEquals("com.ecosense.app", context.packageName)
+        assertEquals(BuildConfig.APPLICATION_ID, context.packageName)
+        assertTrue(BuildConfig.APPLICATION_ID in setOf("com.ecosense.app", "com.ecosense.app.preview"))
+        assertTrue("Model weights must be downloaded, not bundled",
+            context.assets.list("models").orEmpty().none { it.endsWith(".gguf", ignoreCase = true) })
         assertTrue("Expected minSdk >= 26, got ${appInfo.minSdkVersion}", appInfo.minSdkVersion >= 26)
         assertEquals(35, appInfo.targetSdkVersion)
 
