@@ -15,7 +15,7 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 | 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.2`，构建号 `26` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
-安装包内含约 192 MB 的模型文件，首次加载还需要约 192 MB 的可用存储空间。
+v0.5.2 安装包包括旧版模型。v0.5.3 源码分支改为按需安装模型，不随 APK 附带权重。
 
 ## 从采集到分析
 
@@ -118,7 +118,7 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 端侧 AI 问询
 
-打开底栏「问询」，从输入框提问。问询支持中文流式回复、停止和重试。右上角「对话管理」可新建、打开、重命名和删除对话，历史保存在手机上。使用端侧问询时，可以在「系统设置 → AI 连接」测试内置模型。
+打开底栏「问询」，从输入框提问。问询支持中文流式回复、停止和重试。右上角「对话管理」可新建、打开、重命名和删除对话，历史保存在手机上。使用端侧问询时，在「系统设置 → AI 连接 → 模型管理」下载模型，点「使用」后可返回测试。
 
 点输入框左侧加号，在「监测记录」或「实验结果」里选择 1–3 项。端侧问询按下发送即可开始解读。问询使用 `R1` 引用记录、`E1` 引用实验。通过外部 API 解读监测记录时，发送前会预览化名摘要。切换关联范围会开启新的对话上下文，同一范围最多带入最近四轮。多条监测记录比较要求相同的因子、指标和单位。
 
@@ -126,7 +126,9 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 离线问询可以直接查内置标准限值、换算单位和对比已选记录。计算会展示公式和代入过程，缺少条件时可以下一条补上。比如发送「60 和 70 dB(A) 各持续 10 秒」，再问「第二段改成 20 秒」，可沿用同一题的数据重算。记录和实验分别引用 `R1`、`E1` 等编号。实验解读卡会显示基线、预测和变化量，点「参数与适用条件」可查看详情。
 
-内置权重为 `MNN-Pocket-0.3B-Instruct-Q4_1.gguf`，使用 llama.cpp b12800 的 Android CPU 推理组件。模型和运行库的许可证已随安装包附带。 [模型文件与许可证](https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-GGUF) · [llama.cpp b12800](https://github.com/ggml-org/llama.cpp/releases/tag/b12800)
+v0.5.3 的模型目录包含 MiniCPM5 1B / 2B、Qwen3.5 2B / 4B、Gemma 4 E2B 和旧 MNN-Pocket-0.3B。每个模型都固定量化文件、发布版本和 SHA-256。下载会显示体积与进度，只使用不计费网络，可取消（重新下载从头开始）。下载镜像文件后也可通过「导入文件」选择对应模型的官方版本。首次下载不会自动切换；「使用」先加载新模型，失败时保留原选择。切换到其他模型后可以删除不再使用的权重。当前模型仍在使用时不可删除。
+
+同签名覆盖升级可复用 v0.5.2 已经解包到本机的模型；没有解包的，可在目录下载旧模型。测量、统计和常规导出不要求安装模型。高质量档需更多内存，文件大小不等于运行内存。所有离线推理沿用 [llama.cpp b12800](https://github.com/ggml-org/llama.cpp/releases/tag/b12800) Android CPU 组件。模型许可证见各下载源。
 
 ## 自带 API Key
 
@@ -177,14 +179,14 @@ app/src/main/java/com/ecosense/app/
 
 ## 构建与测试命令
 
-使用 JDK 17、Android SDK 35、NDK `28.2.13676358` 和 CMake `3.22.1`。用 Android Studio 的 SDK Manager 安装工具链，再在仓库根目录准备模型与原生依赖并构建。构建产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
+使用 JDK 17、Android SDK 35、NDK `28.2.13676358` 和 CMake `3.22.1`。用 Android Studio 的 SDK Manager 安装工具链，再在仓库根目录准备原生依赖并构建。构建产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
 
 ```powershell
 .\tools\prepare-offline-ai.ps1
 .\gradlew.bat assembleDebug lintDebug testDebugUnitTest --continue
 ```
 
-准备脚本将模型和固定版本的 llama.cpp 源码放到 `.local/offline-ai`，Gradle 打包时会复核模型的 SHA‑256。可运行 `gradlew.bat :app:testDebugUnitTest :app:lintDebug` 检查 Android 本地测试和静态分析。
+准备脚本将固定版本的 llama.cpp 源码放到 `.local/offline-ai`。APK 不含模型权重，App 在安装权重时校验 SHA-256。CI 可用 `-PecoPreview=true` 构建独立包名的测试版，不会覆盖正式版。可运行 `gradlew.bat :app:testDebugUnitTest :app:lintDebug` 检查 Android 本地测试和静态分析。
 
 ## 许可证
 

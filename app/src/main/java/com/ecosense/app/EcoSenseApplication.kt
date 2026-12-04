@@ -42,7 +42,7 @@ interface AppContainer {
 class DefaultAppContainer(context: Context) : AppContainer {
     private val appContext = context.applicationContext
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pocketEngine by lazy { PocketEngine(appContext) }
+    internal val pocketEngine by lazy { PocketEngine(appContext) }
     private val referenceLibrary by lazy { ReferenceLibrary.fromAssets(appContext) }
 
     override val database: EcoSenseDatabase by lazy {

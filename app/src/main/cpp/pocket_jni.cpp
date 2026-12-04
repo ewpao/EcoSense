@@ -143,3 +143,8 @@ Java_com_ecosense_app_feature_advisor_NativePocket_generate(
         return -1;
     }
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ecosense_app_feature_advisor_NativePocket_close(JNIEnv *, jclass, jlong handle) {
+    if (handle) llama_model_free(reinterpret_cast<llama_model *>(handle));
+}

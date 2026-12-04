@@ -42,6 +42,8 @@ import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.core.model.displayTitle
 import com.ecosense.app.core.model.sourceLabel
 import com.ecosense.app.core.model.recordsAt
+import com.ecosense.app.feature.advisor.LocalModelDialog
+import com.ecosense.app.feature.advisor.PocketEngine
 import com.ecosense.app.feature.advisor.AiAdvisorScreen
 import com.ecosense.app.feature.advisor.AiAdvisorViewModel
 import com.ecosense.app.feature.advisor.AiConnectionDialog
@@ -149,7 +151,8 @@ class MainActivity : ComponentActivity() {
             }
 
             EcoSenseTheme(darkTheme = uiState.isDarkTheme) {
-                EcoSenseRoute(viewModel, advisorViewModel, noiseLabViewModel, simulationLabViewModel)
+                EcoSenseRoute(viewModel, advisorViewModel, noiseLabViewModel, simulationLabViewModel,
+                    ((application as EcoSenseApplication).container as? DefaultAppContainer)?.pocketEngine)
             }
         }
     }
@@ -160,7 +163,8 @@ internal fun EcoSenseRoute(
     viewModel: MonitorViewModel,
     advisor: AiAdvisorViewModel,
     noiseLab: NoiseLabViewModel? = null,
-    simulationLab: SimulationLabViewModel? = null
+    simulationLab: SimulationLabViewModel? = null,
+    localEngine: PocketEngine? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val records by viewModel.records.collectAsStateWithLifecycle()
@@ -171,6 +175,9 @@ internal fun EcoSenseRoute(
     val context = LocalContext.current
     var systemSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var aiConnectionOpen by rememberSaveable { mutableStateOf(false) }
+    var localModelsOpen by rememberSaveable { mutableStateOf(false) }
+    val localModels = localEngine?.models?.state?.collectAsStateWithLifecycle()?.value
+    val openLocalModels = localEngine?.let { { localModelsOpen = true } }
     var aiRecordPicker by rememberSaveable { mutableStateOf(false) }
     var conversationsOpen by rememberSaveable { mutableStateOf(false) }
     var libraryOpen by rememberSaveable { mutableStateOf(false) }
@@ -404,7 +411,7 @@ internal fun EcoSenseRoute(
         onShowToast = viewModel::showToast,
         onDismissToast = viewModel::dismissToast,
         isExternalModalOpen = uiState.showManualInputSheet || uiState.showCalibrationSheet ||
-            systemSettingsOpen || exportOpen || analysisExport != null || governanceOpen || batchDeleteOpen || aiConnectionOpen ||
+            systemSettingsOpen || exportOpen || analysisExport != null || governanceOpen || batchDeleteOpen || aiConnectionOpen || localModelsOpen ||
             aiRecordPicker || aiPreview != null || excelReview != null || conversationsOpen || libraryOpen ||
             comparePicker != null || noisePicker != null || experimentPlanPicker != null,
         isExternalActionInFlight = uiState.isSubmittingManual || uiState.isSavingCalibration,
@@ -471,15 +478,23 @@ internal fun EcoSenseRoute(
                     }
                 )
             }
-            if (aiConnectionOpen) {
+            if (localModelsOpen && localEngine != null) {
+                LocalModelDialog(localEngine, { localModelsOpen = false },
+                    canSwitch = !aiState.busy && !aiState.connectionBusy)
+            }
+            if (aiConnectionOpen && !localModelsOpen) {
                 val dismiss = {
                     aiConnectionOpen = false
                     systemSettingsOpen = true
                 }
                 if (aiState.byokAvailable) ByokConnectionDialog(
                     aiState, advisor::saveByok, advisor::setByokEnabled,
-                    advisor::clearByok, advisor::testConnection, dismiss)
-                else AiConnectionDialog(aiState, advisor::saveCredential, advisor::clearCredential, advisor::testConnection, dismiss)
+                    advisor::clearByok, advisor::testConnection, dismiss,
+                    onOpenLocalModels = openLocalModels, localModelName = localEngine?.models?.selected?.name,
+                    hasLocalModel = localEngine == null || localModels?.selected != null)
+                else AiConnectionDialog(aiState, advisor::saveCredential, advisor::clearCredential, advisor::testConnection, dismiss,
+                    onOpenLocalModels = openLocalModels, localModelName = localEngine?.models?.selected?.name,
+                    hasLocalModel = localEngine == null || localModels?.selected != null)
             }
             if (conversationsOpen) ConversationManagerDialog(
                 aiState,

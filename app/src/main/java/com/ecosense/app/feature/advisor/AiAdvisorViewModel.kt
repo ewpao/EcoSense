@@ -250,7 +250,7 @@ internal class AiAdvisorViewModel(
                 _state.update {
                     it.copy(access = status, connectionMessage = when {
                         privateApi -> "API 连接通过，已收到测试回复。"
-                        target.onDevice -> "内置模型已成功加载。"
+                        target.onDevice -> "端侧模型已成功加载。"
                         else -> "代理连接通过。"
                     })
                 }

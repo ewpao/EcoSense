@@ -53,14 +53,20 @@ internal fun AiConnectionDialog(
     onSave: (String) -> Unit,
     onClear: () -> Unit,
     onTest: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenLocalModels: (() -> Unit)? = null,
+    localModelName: String? = null,
+    hasLocalModel: Boolean = true
 ) {
     val colors = EcoSenseTheme.colors
     if (state.onDevice) {
         GlassDialog("端侧 AI 模型", onDismiss) {
-            Text("$LOCAL_AI_MODEL · GGUF Q4_1", style = EcoSenseTypography.bodyMedium, color = colors.text)
-            Text("问询与 AI 导入都在手机上运行。首次加载会准备约 192 MB 的模型文件。",
+            Text(localModelName ?: if (hasLocalModel) LOCAL_AI_MODEL else "未启用模型", style = EcoSenseTypography.bodyMedium, color = colors.text)
+            Text("问询与 AI 导入都在手机上运行。请在模型管理中下载后启用。",
                 style = EcoSenseTypography.labelXs, color = colors.muted)
+            if (onOpenLocalModels != null) {
+                GlassDialogButton("模型管理", onOpenLocalModels, modifier = Modifier.testTag("ai_local_model_manage"))
+            }
             state.connectionMessage?.let {
                 Text(it, style = EcoSenseTypography.labelXs, color = colors.muted,
                     modifier = Modifier.testTag("ai_connection_message"))
@@ -69,7 +75,7 @@ internal fun AiConnectionDialog(
                 GlassDialogButton("完成", onDismiss)
                 GlassDialogButton(
                     if (state.connectionBusy) "加载中" else "测试模型", onTest,
-                    enabled = !state.connectionBusy && !state.busy, primary = true,
+                    enabled = hasLocalModel && !state.connectionBusy && !state.busy, primary = true,
                     modifier = Modifier.testTag("ai_test_connection")
                 )
             }

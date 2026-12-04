@@ -44,7 +44,10 @@ internal fun ByokConnectionDialog(
     onToggle: (Boolean) -> Unit,
     onClear: () -> Unit,
     onTest: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenLocalModels: (() -> Unit)? = null,
+    localModelName: String? = null,
+    hasLocalModel: Boolean = true
 ) {
     val colors = EcoSenseTheme.colors
     val saved = state.byokSettings
@@ -63,7 +66,7 @@ internal fun ByokConnectionDialog(
                 Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
                     .selectableGroup().testTag("ai_connection_mode")
             ) {
-                AiModeRow("端侧 AI", "本机离线 · $LOCAL_AI_MODEL",
+                AiModeRow("端侧 AI", "本机离线 · ${localModelName ?: if (hasLocalModel) LOCAL_AI_MODEL else "未启用模型"}",
                     selected = !state.byokActive, enabled = canChange,
                     onSelect = {
                         if (state.byokActive) onToggle(false)
@@ -88,13 +91,16 @@ internal fun ByokConnectionDialog(
                     }
                 }
             }
+            if (onOpenLocalModels != null) {
+                GlassDialogButton("模型管理", onOpenLocalModels, modifier = Modifier.testTag("ai_local_model_manage"))
+            }
             if (state.byokActive) {
                 Text("测试会发送一条短消息，按服务商计费。", color = colors.muted, style = EcoSenseTypography.labelXs)
             }
             ConnectionMessage(state.connectionMessage)
             val testLabel = if (state.byokActive) "测试 API" else "测试模型"
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassDialogButton(testLabel, onTest, enabled = canChange && !state.busy,
+                GlassDialogButton(testLabel, onTest, enabled = canChange && !state.busy && (state.byokActive || hasLocalModel),
                     modifier = Modifier.weight(1f).testTag("ai_test_connection"))
                 GlassDialogButton("完成", onDismiss, Modifier.weight(1f), primary = true)
             }
