@@ -186,6 +186,15 @@ app/src/main/java/com/ecosense/app/
 
 准备脚本将模型和固定版本的 llama.cpp 源码放到 `.local/offline-ai`，Gradle 打包时会复核模型的 SHA‑256。可运行 `gradlew.bat :app:testDebugUnitTest :app:lintDebug` 检查 Android 本地测试和静态分析。
 
+Linux 云端使用同一套 JDK、SDK、NDK 和 CMake 版本，构建命令为：
+
+```bash
+bash tools/prepare-offline-ai.sh
+bash gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest --continue
+```
+
+GitHub Actions 的 **Android debug build** 使用 Ubuntu 执行这些检查。成功后可在该次运行的 Artifacts 下载 `EcoSense-debug`；Debug APK 用于测试，不是正式发布包。手机传感器和端侧推理仍应在 Android 真机上验收。
+
 ## 许可证
 
 EcoSense 自有源码和文档采用 [MIT 许可证](LICENSE)。随应用分发的模型、推理库和字体按各自的许可证分发，许可文本随安装包附带。
