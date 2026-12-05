@@ -45,6 +45,8 @@ import com.ecosense.app.feature.advisor.AiWebSource
 import com.ecosense.app.feature.advisor.ByokConnectionDialog
 import com.ecosense.app.feature.advisor.ByokSettings
 import com.ecosense.app.feature.advisor.ReferenceLibrary
+import com.ecosense.app.ui.shell.ManagedLocationItem
+import com.ecosense.app.ui.shell.RecordChildren
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.glassCard
 import com.ecosense.app.ui.theme.glassSheet
@@ -115,6 +117,52 @@ class AdvisorReplyRenderingTest {
         assertThat(Color.alpha(left)).isEqualTo(255)
         assertThat(Color.alpha(right)).isEqualTo(255)
         assertThat(left).isEqualTo(right)
+    }
+
+    @Test
+    fun realDarkDrawerRecordHasAUniformFaceAndVisibleTopRim() {
+        val selectedId = mutableStateOf<String?>(null)
+        var editCount = 0
+        var deleteCount = 0
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = true) {
+                Box(Modifier.width(272.dp).height(88.dp)
+                    .background(EcoSenseTheme.colors.glassSheetBg),
+                    contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    RecordChildren(
+                        records = listOf(ManagedLocationItem("fixture", "噪声", null, "实测")),
+                        itemName = "噪声", itemTag = "noise", selectedRecordId = selectedId.value,
+                        enabled = true, onSelect = { selectedId.value = it.id },
+                        onEdit = { editCount++ }, onDelete = { deleteCount++ }
+                    )
+                }
+            }
+        }
+        val bounds = composeRule.onNodeWithTag("drawer_noise_surface_fixture", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        fun checkUniformFaceAndRim(): Int = renderAdvisorSurface { image ->
+            val x = bounds.center.x.roundToInt()
+            val face = image.getPixel(x, bounds.center.y.roundToInt())
+            for (offset in listOf(0.20f, 0.32f, 0.58f, 0.68f, 0.81f, 0.90f)) {
+                assertThat(image.getPixel(x, (bounds.top + bounds.height * offset).roundToInt()))
+                    .isEqualTo(face)
+            }
+            assertThat(Color.red(image.getPixel(x, kotlin.math.ceil(bounds.top).toInt())))
+                .isGreaterThan(Color.red(face))
+            face
+        }
+        val idleFace = checkUniformFaceAndRim()
+        writePreview("drawer-record-dark-idle.png")
+        composeRule.onNodeWithTag("drawer_noise_fixture").performClick()
+        val selectedFace = checkUniformFaceAndRim()
+        assertThat(Color.red(selectedFace)).isGreaterThan(Color.red(idleFace))
+        writePreview("drawer-record-dark-selected.png")
+        composeRule.onNodeWithTag("noise_edit_fixture").performClick()
+        composeRule.onNodeWithTag("noise_delete_fixture").performClick()
+        composeRule.runOnIdle {
+            assertThat(editCount).isEqualTo(1)
+            assertThat(deleteCount).isEqualTo(1)
+        }
     }
 
     @Test
