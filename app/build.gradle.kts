@@ -92,7 +92,13 @@ android {
             all {
                 it.jvmArgs("-Xmx1536m")
                 // Match Gradle's Maven Central endpoint when Robolectric fetches the test SDK at runtime.
-                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                val robolectricRepository = if (System.getenv("GITHUB_ACTIONS") == "true") {
+                    // The canonical Maven Central endpoint rate-limits the CI runner's shared IP.
+                    "https://maven-central.storage-download.googleapis.com/maven2"
+                } else {
+                    "https://repo.maven.apache.org/maven2"
+                }
+                it.systemProperty("robolectric.dependency.repo.url", robolectricRepository)
             }
         }
     }
