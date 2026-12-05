@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -72,6 +73,53 @@ fun Modifier.glassCard(
 }
 
 /**
+ * Compact rows and chips have one opaque face and no platform elevation layer.
+ * Compose the tint against the intended base to retain the original palette.
+ * Floating panels and full glass cards use glassPill/glassCard instead.
+ */
+internal fun Modifier.flatGlassControl(
+    selected: Boolean = false,
+    cornerRadius: Dp = EcoSenseRadii.MenuItem,
+    onSheet: Boolean = false
+): Modifier = composed {
+    val colors = EcoSenseTheme.colors
+    flatGlassFace(
+        shape = RoundedCornerShape(cornerRadius),
+        tint = if (selected) colors.glassCardBgActive else colors.glassCardBg,
+        base = if (onSheet) colors.glassSheetBg else colors.bg,
+        border = if (selected) colors.glassCardBorderActive else colors.glassCardBorder,
+        highlight = colors.glassCardHighlight
+    )
+}
+
+internal fun Modifier.recordTileSurface(selected: Boolean): Modifier =
+    flatGlassControl(selected = selected, onSheet = true)
+
+internal fun Modifier.flatGlassButton(
+    shape: Shape = CircleShape,
+    surfaceOpacity: Float? = null,
+    onSheet: Boolean = false
+): Modifier = composed {
+    val colors = EcoSenseTheme.colors
+    flatGlassFace(
+        shape = shape,
+        tint = colors.glassPillBg.copy(alpha = surfaceOpacity ?: colors.glassPillBg.alpha),
+        base = if (onSheet) colors.glassSheetBg else colors.bg,
+        border = colors.glassPillBorder,
+        highlight = colors.glassPillHighlight
+    )
+}
+
+@Composable
+private fun Modifier.flatGlassFace(
+    shape: Shape, tint: Color, base: Color, border: Color, highlight: Color
+): Modifier {
+    val face by animateColorAsState(tint.compositeOver(base), tween(220), label = "flatGlassFace")
+    val rim by animateColorAsState(border, tween(220), label = "flatGlassBorder")
+    return clip(shape).background(face).border(1.dp, rim, shape).topSpecularHighlight(highlight)
+}
+
+/**
  * Tier 2: Floating Clear Liquid Glass Pills (Header, Bottom Bar, Composer, Toast).
  */
 fun Modifier.glassPill(
@@ -104,15 +152,14 @@ fun Modifier.glassPill(
 }
 
 /**
- * Tier 3: Frosted overlays with an outline shared by the tint, bevel, and shadow.
+ * Tier 3: Opaque overlays with an outline shared by the tint, bevel, and shadow.
  */
 fun Modifier.glassSheet(
-    shape: Shape = RoundedCornerShape(EcoSenseRadii.OverlaySheet),
-    surfaceOpacity: Float = 0.98f
+    shape: Shape = RoundedCornerShape(EcoSenseRadii.OverlaySheet)
 ): Modifier = composed {
     val colors = EcoSenseTheme.colors
     val bg by animateColorAsState(
-        targetValue = colors.glassSheetBg.copy(alpha = surfaceOpacity),
+        targetValue = colors.glassSheetBg.copy(alpha = 1f),
         animationSpec = tween(220),
         label = "glassSheetBg"
     )

@@ -36,7 +36,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -85,7 +85,7 @@ internal fun ConversationManagerDialog(
                     items(state.conversations, key = AdvisorConversation::id) { item ->
                         val current = item.id == state.activeConversation
                         Row(
-                            Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem, selected = current)
+                            Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, selected = current, onSheet = true)
                                 .padding(start = 12.dp, end = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -146,7 +146,7 @@ internal fun ReferenceLibraryDialog(
             for (choice in listOf<PollutionType?>(null) + PollutionType.entries) {
                 Text(
                     choice?.labelZh ?: "全部",
-                    Modifier.glassCard(selected = choice == factor, cornerRadius = EcoSenseRadii.Pill)
+                    Modifier.flatGlassControl(selected = choice == factor, cornerRadius = EcoSenseRadii.Pill, onSheet = true)
                         .clickable(role = Role.Button) { factor = choice }.padding(horizontal = 12.dp, vertical = 8.dp),
                     color = colors.text, style = EcoSenseTypography.labelXs
                 )
@@ -157,7 +157,7 @@ internal fun ReferenceLibraryDialog(
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             items(articles, key = ReferenceArticle::id) { item ->
                 Column(
-                    Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
+                    Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
                         .clickable(role = Role.Button) { onSelect(item.id) }
                         .testTag("advisor_reference_${item.id}").padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)

@@ -33,7 +33,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 
 @Composable
 internal fun ExcelAiImportDialog(
@@ -168,7 +168,7 @@ private fun ExcelPreviewCard(preview: ExcelAiPreview) {
     val factors = preview.records.map { it.session.pollutionType.labelZh }.distinct().joinToString("、")
     val units = preview.records.map { it.session.unit }.distinct().joinToString("、")
     Column(
-        Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem).padding(12.dp)
+        Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true).padding(12.dp)
             .testTag("ai_excel_preview"),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {

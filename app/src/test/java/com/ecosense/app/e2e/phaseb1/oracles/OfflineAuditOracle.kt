@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 
 /**
  * Reusable offline-first & privacy compliance oracle verifying:
- * - The package supports HTTPS AI and declares no network-state permissions.
+ * - The package supports optional HTTPS AI and unmetered model downloads without requesting Wi-Fi details.
  * - Room database contains all 7 required tables and zero BLOB/raw-PCM columns.
  * - Baseline seeded rows strictly use DataSource.SIMULATION (never DataSource.SENSOR).
  * - Monitoring sessions never flood the measurements table with raw audio PCM samples.
@@ -29,7 +29,6 @@ object OfflineAuditOracle {
     )
 
     private val FORBIDDEN_NETWORK_PERMISSIONS: Set<String> = setOf(
-        "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.ACCESS_WIFI_STATE"
     )
 
@@ -41,6 +40,8 @@ object OfflineAuditOracle {
         )
         val requested = pkgInfo.requestedPermissions?.toSet().orEmpty()
         assertTrue("Optional HTTPS AI requires INTERNET", "android.permission.INTERNET" in requested)
+        assertTrue("Unmetered model downloads require the network-state permission",
+            "android.permission.ACCESS_NETWORK_STATE" in requested)
         for (forbidden in FORBIDDEN_NETWORK_PERMISSIONS) {
             assertFalse(
                 "Offline-first violation: manifest requests forbidden permission $forbidden",
@@ -53,6 +54,8 @@ object OfflineAuditOracle {
         assertTrue("Manifest file must exist: ${manifestFile.absolutePath}", manifestFile.exists())
         val xml = manifestFile.readText(Charsets.UTF_8)
         assertTrue("Manifest declares the HTTPS AI network permission", xml.contains("\"android.permission.INTERNET\""))
+        assertTrue("Manifest declares the unmetered network check permission",
+            xml.contains("\"android.permission.ACCESS_NETWORK_STATE\""))
         assertTrue("Cleartext traffic must be disabled", xml.contains("android:usesCleartextTraffic=\"false\""))
         for (forbidden in FORBIDDEN_NETWORK_PERMISSIONS) {
             assertFalse(

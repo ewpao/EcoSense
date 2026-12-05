@@ -7,11 +7,16 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
@@ -40,7 +45,14 @@ import com.ecosense.app.feature.advisor.AiWebSource
 import com.ecosense.app.feature.advisor.ByokConnectionDialog
 import com.ecosense.app.feature.advisor.ByokSettings
 import com.ecosense.app.feature.advisor.ReferenceLibrary
+import com.ecosense.app.ui.shell.GlassDialogButton
+import com.ecosense.app.ui.shell.ManagedLocationItem
+import com.ecosense.app.ui.shell.NoiseZoneSelector
+import com.ecosense.app.ui.shell.SystemSettingsDialog
+import com.ecosense.app.ui.shell.RecordChildren
 import com.ecosense.app.ui.theme.EcoSenseTheme
+import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.glassSheet
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Rule
@@ -73,6 +85,145 @@ class AdvisorReplyRenderingTest {
         }
         assertThat(lightness).isGreaterThan(0.001f)
         assertThat(lightness).isLessThan(0.12f)
+    }
+
+    @Test
+    fun darkDrawerTileDoesNotShowARectangleFromThePageBehindIt() =
+        assertDrawerTileHidesBackdrop(dark = true)
+
+    @Test
+    fun lightDrawerTileDoesNotShowARectangleFromThePageBehindIt() =
+        assertDrawerTileHidesBackdrop(dark = false)
+
+    private fun assertDrawerTileHidesBackdrop(dark: Boolean) {
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = dark) {
+                Box(Modifier.width(200.dp).height(100.dp)) {
+                    Row(Modifier.matchParentSize()) {
+                        Box(Modifier.weight(1f).height(100.dp).background(ComposeColor.Black))
+                        Box(Modifier.weight(1f).height(100.dp).background(ComposeColor.White))
+                    }
+                    Box(Modifier.matchParentSize().glassSheet(RoundedCornerShape(14.dp)),
+                        contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Box(Modifier.width(160.dp).height(54.dp).glassCard()
+                            .testTag("drawer_tile_under_test"))
+                    }
+                }
+            }
+        }
+        val tile = composeRule.onNodeWithTag("drawer_tile_under_test").fetchSemanticsNode().boundsInRoot
+        val (left, right) = renderAdvisorSurface { image ->
+            val y = tile.center.y.roundToInt()
+            image.getPixel((tile.left + tile.width / 4).roundToInt(), y) to
+                image.getPixel((tile.right - tile.width / 4).roundToInt(), y)
+        }
+        assertThat(Color.alpha(left)).isEqualTo(255)
+        assertThat(Color.alpha(right)).isEqualTo(255)
+        assertThat(left).isEqualTo(right)
+    }
+
+    @Test
+    fun realDarkDrawerRecordHasAUniformFaceAndVisibleTopRim() {
+        val selectedId = mutableStateOf<String?>(null)
+        var editCount = 0
+        var deleteCount = 0
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = true) {
+                Box(Modifier.width(272.dp).height(88.dp)
+                    .background(EcoSenseTheme.colors.glassSheetBg),
+                    contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    RecordChildren(
+                        records = listOf(ManagedLocationItem("fixture", "噪声", null, "实测")),
+                        itemName = "噪声", itemTag = "noise", selectedRecordId = selectedId.value,
+                        enabled = true, onSelect = { selectedId.value = it.id },
+                        onEdit = { editCount++ }, onDelete = { deleteCount++ }
+                    )
+                }
+            }
+        }
+        val bounds = composeRule.onNodeWithTag("drawer_noise_surface_fixture", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        fun checkUniformFaceAndRim(): Int = renderAdvisorSurface { image ->
+            val x = bounds.center.x.roundToInt()
+            val face = image.getPixel(x, bounds.center.y.roundToInt())
+            for (offset in listOf(0.20f, 0.32f, 0.58f, 0.68f, 0.81f, 0.90f)) {
+                assertThat(image.getPixel(x, (bounds.top + bounds.height * offset).roundToInt()))
+                    .isEqualTo(face)
+            }
+            assertThat(Color.red(image.getPixel(x, kotlin.math.ceil(bounds.top).toInt())))
+                .isGreaterThan(Color.red(face))
+            face
+        }
+        val idleFace = checkUniformFaceAndRim()
+        writePreview("drawer-record-dark-idle.png")
+        composeRule.onNodeWithTag("drawer_noise_fixture").performClick()
+        val selectedFace = checkUniformFaceAndRim()
+        assertThat(Color.red(selectedFace)).isGreaterThan(Color.red(idleFace))
+        writePreview("drawer-record-dark-selected.png")
+        composeRule.onNodeWithTag("noise_edit_fixture").performClick()
+        composeRule.onNodeWithTag("noise_delete_fixture").performClick()
+        composeRule.runOnIdle {
+            assertThat(editCount).isEqualTo(1)
+            assertThat(deleteCount).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun settingsRowsKeepTheirTopRimWithoutAnInnerBand() {
+        var opened = 0
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = true) {
+                SystemSettingsDialog(
+                    onDismiss = {}, onOpenPermissions = {}, onOpenAiConnection = {},
+                    onCheckUpdate = { opened++ }
+                )
+            }
+        }
+        assertFlatControlFace("system_settings_update", sampleFraction = 0.66f)
+        assertFlatControlFace("system_settings_ai", sampleFraction = 0.72f)
+        writePreview("dark-system-settings-controls.png")
+        composeRule.onNodeWithTag("system_settings_update").performClick()
+        composeRule.runOnIdle { assertThat(opened).isEqualTo(1) }
+    }
+
+    @Test
+    fun darkNoiseSelectorAndDialogButtonKeepAFillAndStayInteractive() {
+        var picked = ""
+        var pressed = 0
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.width(272.dp).background(EcoSenseTheme.colors.glassSheetBg)
+                ) {
+                    NoiseZoneSelector("2", onChoose = { picked = it })
+                    GlassDialogButton("完成", { pressed++ }, Modifier.width(180.dp).testTag("fixture_dialog_button"))
+                }
+            }
+        }
+        assertFlatControlFace("noise_zone_picker", sampleFraction = 0.52f)
+        assertFlatControlFace("fixture_dialog_button", sampleFraction = 0.73f)
+        composeRule.onNodeWithTag("noise_zone_picker").performClick()
+        writePreview("dark-selector-and-dialog-controls.png")
+        composeRule.onNodeWithTag("noise_zone_3").performClick()
+        composeRule.onNodeWithTag("fixture_dialog_button").performClick()
+        composeRule.runOnIdle {
+            assertThat(picked).isEqualTo("3")
+            assertThat(pressed).isEqualTo(1)
+        }
+    }
+
+    private fun assertFlatControlFace(tag: String, sampleFraction: Float) {
+        val area = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        renderAdvisorSurface { image ->
+            val x = (area.left + area.width * sampleFraction).roundToInt()
+            val face = image.getPixel(x, area.center.y.roundToInt())
+            for (fraction in listOf(0.24f, 0.35f, 0.60f, 0.75f, 0.85f)) {
+                val y = (area.top + area.height * fraction).roundToInt()
+                assertThat(image.getPixel(x, y)).isEqualTo(face)
+            }
+            val rim = image.getPixel(x, kotlin.math.ceil(area.top).toInt())
+            assertThat(Color.red(rim)).isGreaterThan(Color.red(face))
+        }
     }
 
     @Test
@@ -174,6 +325,7 @@ class AdvisorReplyRenderingTest {
             connectionBusy = false))
         var saved: Triple<String, String, String>? = null
         var tested = 0
+        var localConfigurations = 0
         composeRule.setContent {
             EcoSenseTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(EcoSenseTheme.colors.bg)) {
@@ -185,10 +337,15 @@ class AdvisorReplyRenderingTest {
                         },
                         onToggle = { enabled -> state.value = state.value.copy(byokActive = enabled,
                             onDevice = !enabled) },
-                        onClear = {}, onTest = { tested++ }, onDismiss = {})
+                        onClear = {}, onTest = { tested++ }, onDismiss = {},
+                        onOpenLocalModels = { localConfigurations++ })
                 }
             }
         }
+        composeRule.onNodeWithTag("ai_local_select").assertIsSelected()
+        composeRule.onNodeWithText("模型管理").assertDoesNotExist()
+        composeRule.onNodeWithTag("ai_local_configure").performClick()
+        composeRule.runOnIdle { assertThat(localConfigurations).isEqualTo(1) }
         composeRule.onNodeWithTag("ai_local_select").assertIsSelected()
         composeRule.onNodeWithTag("ai_byok_base").assertDoesNotExist()
         writePreview("ai-mode-selection.png")

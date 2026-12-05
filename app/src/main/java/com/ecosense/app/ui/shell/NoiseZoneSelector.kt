@@ -31,7 +31,7 @@ import com.ecosense.app.core.model.NOISE_ZONE_CODES
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -47,7 +47,7 @@ internal fun NoiseZoneSelector(
     BackHandler(enabled = open) { open = false }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
+            Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
                 .clickable(enabled = enabled, role = Role.Button) { open = !open }
                 .testTag("${tag}_picker").padding(horizontal = 11.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -70,7 +70,7 @@ internal fun NoiseZoneSelector(
                     val selected = option == code
                     Text(
                         if (option.isEmpty()) "未指定" else "$option 类",
-                        modifier = Modifier.glassCard(selected = selected, cornerRadius = EcoSenseRadii.Pill)
+                        modifier = Modifier.flatGlassControl(selected = selected, cornerRadius = EcoSenseRadii.Pill, onSheet = true)
                             .testTag("${tag}_${option.ifEmpty { "unset" }}")
                             .selectable(selected, role = Role.RadioButton) { open = false; onChoose(option) }
                             .padding(horizontal = 11.dp, vertical = 9.dp),
