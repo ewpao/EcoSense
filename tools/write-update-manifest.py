@@ -10,7 +10,7 @@ import subprocess
 def apk_metadata(tool, path):
     result = subprocess.check_output([tool, "dump", "badging", str(path)], text=True, encoding="utf-8")
     first = next(line for line in result.splitlines() if line.startswith("package: "))
-    return dict(re.findall(r"(name|versionCode|versionName)='([^']*)'", first))
+    return dict(re.findall(r"\s(name|versionCode|versionName)='([^']*)'", first))
 
 def certificates(tool, path):
     result = subprocess.check_output([tool, "verify", "--print-certs", "--min-sdk-version", "26", str(path)],

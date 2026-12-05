@@ -6,16 +6,16 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 下载和安装
 
-打开 [v0.5.2 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.5.2)，在 **Assets** 中下载 `EcoSense-v0.5.2.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
+打开 [v0.5.3 发布页](https://github.com/ewpao/EcoSense/releases/tag/v0.5.3)，在 **Assets** 中下载 `EcoSense-v0.5.3.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
 
 | 安装项目 | 要求 |
 | --- | --- |
 | Android 版本 | 64 位 Android 8.0（API 26）或更高，支持 `arm64-v8a` 和 `x86_64` |
 | 应用包名 | `com.ecosense.app` |
-| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.2`，构建号 `26` |
+| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.3`，构建号 `27` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
-v0.5.2 安装包包括旧版模型。v0.5.3 源码分支改为按需安装模型，不随 APK 附带权重。
+v0.5.2 安装包包括旧版模型。v0.5.3 改为按需安装模型，不随 APK 附带权重。
 
 ## 从采集到分析
 
