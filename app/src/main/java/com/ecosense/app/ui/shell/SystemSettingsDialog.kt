@@ -27,7 +27,7 @@ import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 import com.ecosense.app.ui.theme.glassCard
 
-internal const val FEEDBACK_EMAIL = "fatfishltf@muse.ai"
+internal const val FEEDBACK_EMAIL = "ewpaoltf@gmail.com"
 
 @Composable
 internal fun SystemSettingsDialog(
