@@ -3,6 +3,7 @@ package com.ecosense.app.e2e.phaseb1
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import com.ecosense.app.BuildConfig
 import com.ecosense.app.core.data.seed.KnowledgeSeedDto
 import com.ecosense.app.core.data.seed.StandardSeedDto
 import com.ecosense.app.core.model.PollutionType
@@ -56,7 +57,10 @@ class PhaseB1BuildManifestAssetsE2eTest {
     fun t1_f18_05_and_t2_f18_04_assetsAndSdkMetadataConformToSchemasAndStandards() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appInfo = context.applicationInfo
-        assertEquals("com.ecosense.app", context.packageName)
+        assertEquals(BuildConfig.APPLICATION_ID, context.packageName)
+        assertTrue(BuildConfig.APPLICATION_ID in setOf("com.ecosense.app", "com.ecosense.app.preview"))
+        assertTrue("Model weights must be downloaded, not bundled",
+            context.assets.list("models").orEmpty().none { it.endsWith(".gguf", ignoreCase = true) })
         assertTrue("Expected minSdk >= 26, got ${appInfo.minSdkVersion}", appInfo.minSdkVersion >= 26)
         assertEquals(35, appInfo.targetSdkVersion)
 
@@ -122,15 +126,19 @@ class PhaseB1BuildManifestAssetsE2eTest {
         assertTrue(xmlContent.contains("reports/"))
 
         val resourceId = provider.metaData.getInt("android.support.FILE_PROVIDER_PATHS")
-        val declaredRoots = mutableMapOf<String, String>()
+        val declaredRoots = mutableMapOf<String, Pair<String, String>>()
         context.resources.getXml(resourceId).use { parser ->
             while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                 if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.depth == 2) {
-                    declaredRoots[parser.name] = parser.getAttributeValue(null, "path")
+                    declaredRoots[parser.getAttributeValue(null, "name")] = parser.name to parser.getAttributeValue(null, "path")
                 }
             }
         }
-        assertEquals(mapOf("cache-path" to "exports/", "files-path" to "reports/"), declaredRoots)
+        assertEquals(mapOf(
+            "shared_exports" to ("cache-path" to "exports/"),
+            "app_updates" to ("cache-path" to "app-updates/"),
+            "saved_reports" to ("files-path" to "reports/")
+        ), declaredRoots)
         // Canonical paths and URI reads use Android's filesystem in ExportSharingAndroidTest.
     }
 }
