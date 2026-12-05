@@ -2,6 +2,7 @@ package com.ecosense.app.feature.update
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,7 @@ internal fun UpdateDialog(updater: AppUpdates, state: UpdateState, onDismiss: ()
                     GlassDialogButton("下载更新", updater::startDownload, primary = true,
                         modifier = Modifier.testTag("app_update_download"))
                 }
+                ReleasePageFallback(context)
             }
             is UpdateState.Downloading -> {
                 Text("正在下载：${state.progress}%", color = colors.text, style = EcoSenseTypography.bodyMedium)
@@ -61,6 +63,7 @@ internal fun UpdateDialog(updater: AppUpdates, state: UpdateState, onDismiss: ()
                     GlassDialogButton("安装更新", { updater.install(context) }, primary = true,
                         modifier = Modifier.testTag("app_update_install"))
                 }
+                ReleasePageFallback(context)
             }
             UpdateState.Checking -> {
                 Text("正在检查正式版本…", color = colors.muted)
@@ -84,5 +87,21 @@ internal fun UpdateDialog(updater: AppUpdates, state: UpdateState, onDismiss: ()
             }
             UpdateState.Idle -> GlassDialogButton("返回", close)
         }
+    }
+}
+
+@Composable
+private fun ReleasePageFallback(context: Context) {
+    var unavailable by remember { mutableStateOf(false) }
+    GlassDialogButton("打开发布页手动安装", {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UPDATE_RELEASE_PAGE)))
+        } catch (_: ActivityNotFoundException) {
+            unavailable = true
+        }
+    })
+    if (unavailable) {
+        Text("请在浏览器打开 github.com/$UPDATE_REPO/releases/latest。",
+            color = EcoSenseTheme.colors.muted, style = EcoSenseTypography.labelXs)
     }
 }
