@@ -5,6 +5,8 @@ import kotlinx.serialization.json.Json
 
 internal const val UPDATE_REPO = "ewpao/EcoSense"
 internal const val UPDATE_PACKAGE = "com.ecosense.app"
+internal const val UPDATE_RELEASE_PAGE = "https://github.com/$UPDATE_REPO/releases/latest"
+private const val TAG_PAGE_BASE = "https://github.com/$UPDATE_REPO/releases/tag/"
 private const val ASSETS_BASE = "https://github.com/$UPDATE_REPO/releases/download/"
 
 @Serializable
@@ -45,6 +47,24 @@ internal fun isCurrentOrOlderRelease(release: UpdateRelease, currentVersion: Str
         if (latest[index] != installed[index]) return latest[index] < installed[index]
     }
     return true
+}
+
+// The public Latest page is also available when the unauthenticated REST API is rate-limited.
+internal fun tagFromLatestReleasePage(url: String): String? =
+    url.takeIf { it.startsWith(TAG_PAGE_BASE) }?.removePrefix(TAG_PAGE_BASE)
+        ?.takeIf(stableTag::matches)
+
+internal fun publicAssetUrl(tag: String, name: String): String {
+    require(stableTag.matches(tag) && (name == "update.json" || name == "EcoSense-$tag.apk"))
+    return "$ASSETS_BASE$tag/$name"
+}
+
+internal fun publicRelease(tag: String, manifestSize: Long, apkSize: Long): UpdateRelease {
+    val apkName = "EcoSense-$tag.apk"
+    return UpdateRelease(tag, false, false, assets = listOf(
+        UpdateAsset("update.json", manifestSize, publicAssetUrl(tag, "update.json")),
+        UpdateAsset(apkName, apkSize, publicAssetUrl(tag, apkName))
+    ))
 }
 
 internal fun manifestAsset(release: UpdateRelease): UpdateAsset? {
