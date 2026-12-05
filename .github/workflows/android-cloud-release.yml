@@ -1,0 +1,157 @@
+name: EcoSense cloud release
+on:
+  push:
+    branches: [android-release-cloud]
+    paths: ['.github/release-signing/request.json']
+permissions: {}
+concurrency:
+  group: ecosense-cloud-release
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.repository == 'ewpao/EcoSense' && github.ref == 'refs/heads/android-release-cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release-signing
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.request.outputs.tag }}
+      sha: ${{ steps.request.outputs.sha }}
+      publish: ${{ steps.request.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/release-signing/request.json
+          sparse-checkout-cone-mode: false
+      - name: Validate source workflow and download the exact artifact
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          request='.github/release-signing/request.json'
+          jq -e '(.version|type=="string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and
+            (.sha|type=="string" and test("^[0-9a-f]{40}$")) and
+            (.versionCode|type=="number" and .==floor and .>1 and .<=2100000000) and
+            (.runId|type=="string" and test("^[1-9][0-9]+$")) and
+            (.artifactId|type=="string" and test("^[1-9][0-9]+$")) and (.publish|type=="boolean")' "$request" >/dev/null
+          version="$(jq -r .version "$request")"
+          sha="$(jq -r .sha "$request")"
+          run="$(jq -r .runId "$request")"
+          artifact="$(jq -r .artifactId "$request")"
+          endpoint="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$endpoint/runs/$run" | jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+            .workflow_id==439222593 and .conclusion=="success" and
+            .head_sha==$sha and .head_repository.full_name==$repo' >/dev/null
+          metadata="$(gh api "$endpoint/artifacts/$artifact")"
+          jq -e --arg run "$run" --arg name "EcoSense-v$version-unsigned" --arg sha "$sha" '
+            .name==$name and .expired==false and (.workflow_run.id|tostring)==$run and
+            .workflow_run.head_sha==$sha and (.digest|test("^sha256:[0-9a-f]{64}$"))' <<<"$metadata" >/dev/null
+          mkdir -p "$RUNNER_TEMP/release-input" "$RUNNER_TEMP/release-output"
+          gh api "$endpoint/artifacts/$artifact/zip" > "$RUNNER_TEMP/release-input/source.zip"
+          printf '%s  %s\n' "$(jq -r '.digest|sub("sha256:";"")' <<<"$metadata")" "$RUNNER_TEMP/release-input/source.zip" | sha256sum --check
+          unzip -p "$RUNNER_TEMP/release-input/source.zip" app-release-unsigned.apk > "$RUNNER_TEMP/release-input/unsigned.apk"
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt" ]]; then
+            sdkmanager 'build-tools;35.0.0'
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "publish=$(jq -r .publish "$request")" >> "$GITHUB_OUTPUT"
+
+      - name: Sign and verify package, version and original certificate
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          RELEASE_STORE_PASS: ${{ secrets.RELEASE_STORE_PASS }}
+          RELEASE_KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          : "${RELEASE_KEYSTORE_B64:?Signing keystore is unavailable}"
+          : "${RELEASE_STORE_PASS:?Signing store password is unavailable}"
+          : "${RELEASE_KEY_PASS:?Signing key password is unavailable}"
+          umask 077
+          keystore="$(mktemp "$RUNNER_TEMP/ecosense-signing.XXXXXX")"
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$RELEASE_KEYSTORE_B64" | base64 --decode > "$keystore"
+          unset RELEASE_KEYSTORE_B64
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          request='.github/release-signing/request.json'
+          version="$(jq -r .version "$request")"
+          code="$(jq -r .versionCode "$request")"
+          signed="$RUNNER_TEMP/release-output/EcoSense-v$version.apk"
+          aligned="$RUNNER_TEMP/release-input/aligned.apk"
+          "$sdk/zipalign" -P 16 -f 4 "$RUNNER_TEMP/release-input/unsigned.apk" "$aligned"
+          "$sdk/apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
+            --ks-pass env:RELEASE_STORE_PASS --key-pass env:RELEASE_KEY_PASS --v4-signing-enabled false \
+            --out "$signed" "$aligned"
+          rm -f -- "$keystore"
+          unset RELEASE_STORE_PASS RELEASE_KEY_PASS
+          certificate="$("$sdk/apksigner" verify --print-certs "$signed" |
+            awk -F': ' '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $2 }')"
+          test "$certificate" = '6b0dbeee1db66a0790b9712c1d0ee13fc80d46b5772d7c5e9a5be7535094d5b0'
+          "$sdk/aapt" dump badging "$signed" > "$RUNNER_TEMP/release-input/badging.txt"
+          package_line="$(head -n1 "$RUNNER_TEMP/release-input/badging.txt")"
+          [[ "$package_line" == "package: name='com.ecosense.app' versionCode='$code' versionName='$version'"* ]]
+          cd "$RUNNER_TEMP/release-output"
+          name="EcoSense-v$version.apk"
+          sha256sum "$name" > "$name.sha256"
+          jq -n --argjson code "$code" --arg apk "$name" --arg sha "$(awk '{print $1}' "$name.sha256")" \
+            '{schemaVersion:1, versionCode:$code, apk:$apk, sha256:$sha}' > update.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ecosense-signed
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/release-output/EcoSense-*.apk
+            ${{ runner.temp }}/release-output/EcoSense-*.apk.sha256
+            ${{ runner.temp }}/release-output/update.json
+
+  publish:
+    needs: sign
+    if: needs.sign.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.sign.outputs.tag }}
+      SOURCE: ${{ needs.sign.outputs.sha }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify draft before publishing
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          mkdir "$RUNNER_TEMP/release-output"
+          cd "$RUNNER_TEMP/release-output"
+          gh run download "$GITHUB_RUN_ID" --name ecosense-signed
+          name="EcoSense-$TAG.apk"
+          sha256sum --check "$name.sha256"
+          jq -e --arg apk "$name" --arg digest "$(awk '{print $1}' "$name.sha256")" '.apk==$apk and .sha256==$digest' update.json >/dev/null
+          if gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -Fx "$TAG"; then
+            echo "Refusing to overwrite an existing release."
+            exit 1
+          fi
+          [[ -z "$(git ls-remote --tags "https://github.com/$GH_REPO.git" "refs/tags/$TAG")" ]]
+          latest="$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')"
+          [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$TAG" != "$latest" ]]
+          [[ "$(printf '%s\n%s\n' "$latest" "$TAG" | sort -V | tail -1)" == "$TAG" ]]
+          gh release create "$TAG" "$name" "$name.sha256" update.json --target "$SOURCE" --draft \
+            --title "EcoSense $TAG" --notes '通过 CI 构建和原签名校验。如应用内更新失败，请下载 APK 覆盖安装，不要卸载旧版。'
+          gh release view "$TAG" --json isDraft,tagName,targetCommitish,assets |
+            jq -e --arg tag "$TAG" --arg sha "$SOURCE" \
+              '.isDraft and .tagName==$tag and .targetCommitish==$sha and (.assets|length)==3' >/dev/null
+          for file in "$name" "$name.sha256" update.json; do
+            digest="sha256:$(sha256sum "$file" | awk '{print $1}')"
+            gh release view "$TAG" --json assets | jq -e --arg file "$file" --arg digest "$digest" \
+              --argjson size "$(stat -c%s "$file")" 'any(.assets[]; .name==$file and .digest==$digest and .size==$size)' >/dev/null
+          done
+          gh release edit "$TAG" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" |
+            jq -e --arg tag "$TAG" '.tag_name==$tag and .draft==false and .prerelease==false' >/dev/null

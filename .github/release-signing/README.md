@@ -1,0 +1,3 @@
+# EcoSense cloud signing
+
+This branch is only for release requests. It does not change main. Trigger signing by deliberately committing a new .github/release-signing/request.json on android-release-cloud. Use {"version":"0.5.4","versionCode":28,"sha":"eee5a0debbacafbab7be5c434f8666700e7058c3","runId":"47487100158","artifactId":"15919945369","publish":false} for a dry run without replacing the existing release. Set publish true only for an authorized new version. Use the actual successful Android workflow run and its non-expired unsigned artifact. The signing environment must allow only the android-release-cloud branch. Never store the key or any password in this file or in git.
