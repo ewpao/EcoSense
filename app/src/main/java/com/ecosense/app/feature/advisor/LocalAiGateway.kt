@@ -3,11 +3,6 @@ package com.ecosense.app.feature.advisor
 import android.content.Context
 import com.ecosense.app.core.data.repository.StandardsEvaluator
 import com.ecosense.app.core.model.StandardRule
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.currentCoroutineContext
@@ -21,8 +16,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal const val LOCAL_AI_MODEL = "MNN-Pocket-0.3B"
-private const val MODEL_FILE = "MNN-Pocket-0.3B-Instruct-Q4_1.gguf"
-private const val MODEL_BYTES = 191_896_672L
 
 internal class LocalAiGateway(
     private val engine: PocketEngine,
@@ -36,14 +29,13 @@ internal class LocalAiGateway(
     private val tools = LocalAdvisorTools(references, evaluator, standards, engine::chooseAdvisorFormula)
 
     override suspend fun status(token: String): AiAccess {
-        engine.warmUp()
-        return AiAccess(LOCAL_AI_MODEL)
+        return AiAccess(engine.warmUp().name)
     }
 
     override fun chat(token: String, request: AiChatRequest): Flow<AiEvent> = flow {
         val reply = tools.answer(request)
         if (reply != null) {
-            emit(AiEvent.Meta(AiAccess(LOCAL_AI_MODEL)))
+            emit(AiEvent.Meta(AiAccess(engine.models.selected?.name ?: "本机资料")))
             val sources = reply.sourceIds.filter { references[it] != null }
             if (sources.isNotEmpty()) emit(AiEvent.Sources(sources))
             if (reply.interpretedExperimentRefs.isNotEmpty()) {
@@ -71,13 +63,13 @@ internal class LocalAiGateway(
         while (history.sumOf { it.text.length } > historyBudget) history = history.drop(2)
 
         suspend fun announceSources() {
-            emit(AiEvent.Meta(AiAccess(LOCAL_AI_MODEL)))
+            emit(AiEvent.Meta(AiAccess(engine.models.selected?.name ?: "本机资料")))
             if (articles.isNotEmpty()) emit(AiEvent.Sources(articles.map { it.id }))
         }
         var started = false
         while (true) {
             try {
-                engine.generate(pocketPrompt(system, history + latest), maxTokens = MAX_AI_REPLY_TOKENS).collect { chunk ->
+                engine.generate(system, history + latest, maxTokens = MAX_AI_REPLY_TOKENS).collect { chunk ->
                     if (!started) {
                         if (chunk.isBlank()) return@collect
                         announceSources()
@@ -105,18 +97,46 @@ internal class LocalAiGateway(
 }
 
 internal class PocketEngine(context: Context) {
-    private val app = context.applicationContext
+    val models = LocalModelStore(context)
     private val mutex = Mutex()
     // Both entry points share the model. Each request gets its own inference context.
     private var handle = 0L
+    private var opened: LocalModel? = null
 
-    suspend fun warmUp() = mutex.withLock { withContext(Dispatchers.IO) { modelHandle(); Unit } }
+    suspend fun warmUp(): LocalModel = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val model = models.selected ?: throw AiFailure("local_model_missing")
+            modelHandle(model)
+            model
+        }
+    }
 
-    fun generate(prompt: String, maxTokens: Int, grammar: String = ""): Flow<String> = channelFlow {
+    suspend fun activate(model: LocalModel) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (model.id !in models.state.value.installed) throw AiFailure("local_model_missing")
+            modelHandle(model)
+            models.markSelected(model)
+        }
+    }
+
+    suspend fun remove(model: LocalModel) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (model != models.selected) {
+                if (opened == model) closeHandle()
+                models.remove(model)
+            }
+        }
+    }
+
+    fun generate(
+        system: String, messages: List<AiHistoryMessage>, maxTokens: Int, grammar: String = ""
+    ): Flow<String> = channelFlow {
         mutex.withLock {
             withContext(Dispatchers.IO) {
                 val caller = currentCoroutineContext()
-                val model = modelHandle()
+                val selected = models.selected ?: throw AiFailure("local_model_missing")
+                val model = modelHandle(selected)
+                val prompt = localModelPrompt(selected.format, system, messages)
                 val sink = object {
                     @Suppress("unused") // JNI calls these methods.
                     fun isActive(): Boolean = caller.isActive
@@ -164,68 +184,38 @@ internal class PocketEngine(context: Context) {
     private suspend fun selectNumber(system: String, question: String, choices: IntRange): Int? {
         val allowed = choices.joinToString(" | ") { "\"$it\"" }
         val output = StringBuilder()
-        generate(pocketPrompt(system, listOf(AiHistoryMessage("user", question))), 5, "root ::= $allowed")
+        generate(system, listOf(AiHistoryMessage("user", question)), 5, "root ::= $allowed")
             .collect { output.append(it) }
         return output.toString().trim().toIntOrNull()?.takeIf { it in choices }
     }
 
-    private suspend fun modelHandle(): Long {
-        if (handle != 0L) return handle
-        val file = prepareModelFile()
+    private fun modelHandle(model: LocalModel): Long {
+        if (opened == model && handle != 0L) return handle
+        val file = models.file(model)
+        if (!file.isFile || file.length() != model.bytes) throw AiFailure("local_model_invalid")
+        closeHandle()
         handle = try {
             NativePocket.open(file.absolutePath.toByteArray())
         } catch (_: LinkageError) {
             throw AiFailure("local_unsupported")
         }
         if (handle == 0L) throw AiFailure("local_model_invalid")
+        opened = model
         return handle
     }
 
-    private suspend fun prepareModelFile(): File {
-        val dir = File(app.noBackupFilesDir, "offline-ai")
-        val model = File(dir, MODEL_FILE)
-        if (model.isFile && model.length() == MODEL_BYTES) return model
-        if (!dir.isDirectory && !dir.mkdirs()) throw AiFailure("local_storage")
-        val caller = currentCoroutineContext()
-        val partial = File(dir, "$MODEL_FILE.part")
-        try {
-            app.assets.open("models/$MODEL_FILE").use { input ->
-                FileOutputStream(partial).use { output ->
-                    val buffer = ByteArray(256 * 1024)
-                    var count = input.read(buffer)
-                    while (count != -1) {
-                        caller.ensureActive()
-                        output.write(buffer, 0, count)
-                        count = input.read(buffer)
-                    }
-                    output.fd.sync()
-                }
-            }
-            if (partial.length() != MODEL_BYTES) throw AiFailure("local_model_invalid")
-            Files.move(partial.toPath(), model.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            return model
-        } catch (_: IOException) {
-            throw AiFailure("local_storage")
-        } finally {
-            partial.delete()
-        }
+    private fun closeHandle() {
+        if (handle != 0L) NativePocket.close(handle)
+        handle = 0L
+        opened = null
     }
-}
-
-private fun pocketPrompt(system: String, messages: List<AiHistoryMessage>): String = buildString {
-    fun appendMessage(role: String, text: String) {
-        append("<|im_start|>").append(role).append('\n')
-        append(text.replace("<|", "‹|")).append("<|im_end|>\n")
-    }
-    appendMessage("system", system)
-    messages.forEach { appendMessage(it.role, it.text) }
-    append("<|im_start|>assistant\n")
 }
 
 internal object NativePocket {
     init { System.loadLibrary("ecosense_pocket") }
 
     @JvmStatic external fun open(path: ByteArray): Long
+    @JvmStatic external fun close(handle: Long)
     @JvmStatic external fun generate(
         handle: Long, prompt: ByteArray, grammar: ByteArray, maxTokens: Int, threads: Int, sink: Any
     ): Int
