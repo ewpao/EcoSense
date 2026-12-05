@@ -44,6 +44,8 @@ jobs:
       - name: Verify and prepare offline AI inputs
         run: bash tools/prepare-offline-ai.sh
       - name: Build preview and unsigned release, lint, and unit tests
+        env:
+          ECOSENSE_LAYOUT_PREVIEWS: ${{ github.workspace }}/app/build/reports/ui-previews
         run: bash gradlew --no-daemon --max-workers=2 -PecoPreview=true assembleDebug assembleRelease lintDebug testDebugUnitTest --continue
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
