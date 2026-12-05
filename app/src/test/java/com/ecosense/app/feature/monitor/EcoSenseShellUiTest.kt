@@ -633,7 +633,7 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("system_settings_feedback").performClick()
         composeRule.runOnIdle {
             val clipboard = composeRule.activity.getSystemService(android.content.ClipboardManager::class.java)
-            assertThat(clipboard?.primaryClip?.getItemAt(0)?.text?.toString()).isEqualTo("ewpaoltf@gmail.com")
+            assertThat(clipboard?.primaryClip?.getItemAt(0)?.text?.toString()).isEqualTo("fatfishltf@muse.ai")
             assertThat(shadowOf(context as Application).nextStartedActivity).isNull()
         }
         composeRule.onNodeWithTag("system_settings_permissions").performClick()
