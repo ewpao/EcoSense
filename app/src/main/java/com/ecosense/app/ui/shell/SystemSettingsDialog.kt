@@ -37,7 +37,8 @@ internal fun SystemSettingsDialog(
     aiOnDevice: Boolean = false,
     aiByokAvailable: Boolean = false,
     aiModeLabel: String? = null,
-    onFeedback: () -> Unit = {}
+    onFeedback: () -> Unit = {},
+    onCheckUpdate: (() -> Unit)? = null
 ) {
     val colors = EcoSenseTheme.colors
     GlassDialog("系统设置", onDismiss) {
@@ -46,11 +47,13 @@ internal fun SystemSettingsDialog(
             if (aiOnDevice && !aiByokAvailable) "端侧 AI" else "AI 连接",
             aiModeLabel ?: when {
                 aiByokAvailable -> "端侧模型与自带 API Key"
-                aiOnDevice -> "内置模型与加载测试"
+                aiOnDevice -> "模型配置与加载测试"
                 else -> "内测凭证、连接测试和剩余用量"
             },
             "system_settings_ai", onOpenAiConnection
         )
+        if (onCheckUpdate != null)
+            SettingsLink("检查更新", "检查 GitHub 正式版本", "system_settings_update", onCheckUpdate)
         SettingsLink("反馈邮箱", FEEDBACK_EMAIL, "system_settings_feedback", onFeedback, Icons.Outlined.ContentCopy)
         HorizontalDivider(color = colors.divider)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,

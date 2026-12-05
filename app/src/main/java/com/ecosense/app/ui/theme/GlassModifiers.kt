@@ -18,10 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -37,7 +34,7 @@ import androidx.compose.ui.unit.dp
 /**
  * Tier 1: Light-Frost Clear Glass Cards & Tiles.
  * NEVER applies Modifier.blur() to foreground text/content; uses tuned translucent fill,
- * 1dp hairline border, 1dp top inner specular highlight, and soft shadow.
+ * a 1dp hairline border, and soft shadow.
  */
 fun Modifier.glassCard(
     selected: Boolean = false,
@@ -68,7 +65,6 @@ fun Modifier.glassCard(
         .clip(shape)
         .background(bg, shape)
         .border(1.dp, border, shape)
-        .topSpecularHighlight(colors.glassCardHighlight)
 }
 
 /**
@@ -100,11 +96,10 @@ fun Modifier.glassPill(
         .clip(shape)
         .background(bg, shape)
         .border(1.dp, border, shape)
-        .topSpecularHighlight(colors.glassPillHighlight)
 }
 
 /**
- * Tier 3: Frosted overlays with an outline shared by the tint, bevel, and shadow.
+ * Tier 3: Frosted overlays with an outline shared by the fill and shadow.
  */
 fun Modifier.glassSheet(
     shape: Shape = RoundedCornerShape(EcoSenseRadii.OverlaySheet),
@@ -120,11 +115,6 @@ fun Modifier.glassSheet(
         targetValue = colors.glassPillBorder,
         animationSpec = tween(220),
         label = "glassSheetBorder"
-    )
-    val rim = Brush.verticalGradient(
-        0f to colors.glassPillHighlight.copy(alpha = if (colors.isDark) 0.38f else 0.95f),
-        0.2f to border,
-        1f to border
     )
     this
         .shadow(
@@ -142,7 +132,7 @@ fun Modifier.glassSheet(
             }
         }
         .background(bg, shape)
-        .border(1.dp, rim, shape)
+        .border(1.dp, border, shape)
 }
 
 @Composable
@@ -170,20 +160,7 @@ fun Modifier.glassActiveLens(
     this
         .clip(shape)
         .background(colors.activeLens, shape)
-        .topSpecularHighlight(colors.activeLensHighlight)
 }
-
-private fun Modifier.topSpecularHighlight(highlightColor: Color): Modifier =
-    this.drawWithContent {
-        drawContent()
-        val strokePx = 1.dp.toPx()
-        drawLine(
-            color = highlightColor,
-            start = Offset(x = strokePx, y = strokePx * 0.5f),
-            end = Offset(x = size.width - strokePx, y = strokePx * 0.5f),
-            strokeWidth = strokePx
-        )
-    }
 
 /**
  * Dedicated backdrop layer beneath crisp foreground content.

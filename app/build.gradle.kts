@@ -1,5 +1,3 @@
-import java.security.MessageDigest
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -10,34 +8,8 @@ plugins {
 
 val offlineAiDir = rootProject.file(".local/offline-ai")
 val llamaSource = offlineAiDir.resolve("llama.cpp-b12800")
-val modelFile = offlineAiDir.resolve("MNN-Pocket-0.3B-Instruct-Q4_1.gguf")
-val modelLicense = offlineAiDir.resolve("mnn-pocket-LICENSE.txt")
-val modelSha256 = "a281c127e388b16537fd3f5d31ab32d3f87739e6dc514ac1093c80d9eac8d097"
 val offlineAssets = layout.buildDirectory.dir("generated/offlineAiAssets")
-val verifyOfflineAiInputs by tasks.registering {
-    inputs.files(modelFile, modelLicense, llamaSource.resolve("include/llama.h"))
-    doLast {
-        check(modelFile.isFile && modelLicense.isFile && llamaSource.resolve("include/llama.h").isFile) {
-            "Offline AI inputs are missing. Run tools/prepare-offline-ai.ps1 from the project root."
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-        modelFile.inputStream().buffered(128 * 1024).use { input ->
-            val buffer = ByteArray(128 * 1024)
-            var count = input.read(buffer)
-            while (count != -1) {
-                digest.update(buffer, 0, count)
-                count = input.read(buffer)
-            }
-        }
-        check(digest.digest().joinToString("") { "%02x".format(it) } == modelSha256) {
-            "The offline GGUF checksum differs from the selected Q4_1 model."
-        }
-    }
-}
 val stageOfflineAiAssets by tasks.registering(Sync::class) {
-    dependsOn(verifyOfflineAiInputs)
-    from(modelFile) { into("models") }
-    from(modelLicense) { into("licenses") }
     from(llamaSource.resolve("LICENSE")) {
         into("licenses")
         rename { "llama.cpp-LICENSE.txt" }
@@ -55,8 +27,8 @@ android {
         applicationId = "com.ecosense.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.5.2"
+        versionCode = 28
+        versionName = "0.5.4"
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
             cmake {
@@ -68,6 +40,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("ecoPreview").orNull == "true") applicationIdSuffix = ".preview"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
