@@ -42,6 +42,25 @@ class UpdateCatalogTest {
         assertFalse(isCurrentOrOlderRelease(release, "0.5.4-debug"))
     }
 
+    @Test fun publicLatestFallbackRequiresExactOfficialStableTag() {
+        val base = "https://github.com/ewpao/EcoSense/releases/tag/"
+        assertEquals(tag, tagFromLatestReleasePage(base + tag))
+        assertNull(tagFromLatestReleasePage(base + "v0.5.4-rc.1"))
+        assertNull(tagFromLatestReleasePage(base + tag + "?redirect=1"))
+        assertNull(tagFromLatestReleasePage(base.replace("github.com", "example.org") + tag))
+        assertNull(tagFromLatestReleasePage(base.replace("ewpao/", "other/") + tag))
+    }
+
+    @Test fun publicFallbackStillRequiresMatchingSizeNameHashAndUpgrade() {
+        val public = publicRelease(tag, 150, 500_000)
+        assertEquals(root + "update.json", manifestAsset(public)?.browser_download_url)
+        assertEquals(apk, resolveUpdate(public, manifest(), 27)?.asset)
+        assertNull(resolveUpdate(publicRelease(tag, 150, 0), manifest(), 27))
+        assertNull(resolveUpdate(public, manifest(digest = "bad"), 27))
+        assertNull(resolveUpdate(public, manifest(name = "preview.apk"), 27))
+        assertNull(resolveUpdate(public, manifest(), 28))
+    }
+
     @Test fun neverOffersDowngradeOrReinstall() {
         assertNull(resolveUpdate(release, manifest(code = 27), 27))
         assertNull(resolveUpdate(release, manifest(code = 26), 27))
