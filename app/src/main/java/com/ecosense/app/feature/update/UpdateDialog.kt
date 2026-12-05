@@ -41,12 +41,22 @@ internal fun UpdateDialog(updater: AppUpdates, state: UpdateState, onDismiss: ()
                     color = colors.text, style = EcoSenseTypography.bodyMedium)
                 if (state.update.notes.isNotBlank())
                     Text(state.update.notes, color = colors.text, style = EcoSenseTypography.bodyMedium)
-                Text(state.message ?: "仅在不计费网络下载，安装时需系统确认。",
-                    color = colors.muted, style = EcoSenseTypography.labelXs)
+                if (state.confirmMetered) {
+                    state.message?.let { Text(it, color = colors.muted, style = EcoSenseTypography.labelXs) }
+                    Text("当前使用手机流量或按量计费的网络，继续将消耗流量。",
+                        color = colors.muted, style = EcoSenseTypography.labelXs)
+                } else {
+                    Text(state.message ?: "下载后需在 Android 安装器确认更新。",
+                        color = colors.muted, style = EcoSenseTypography.labelXs)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassDialogButton("稍后", close)
-                    GlassDialogButton("下载更新", updater::startDownload, primary = true,
-                        modifier = Modifier.testTag("app_update_download"))
+                    GlassDialogButton(
+                        if (state.confirmMetered) "继续下载" else "下载更新",
+                        { updater.startDownload(confirmedMetered = state.confirmMetered) },
+                        primary = true,
+                        modifier = Modifier.testTag(if (state.confirmMetered) "app_update_metered_confirm" else "app_update_download")
+                    )
                 }
                 ReleasePageFallback(context)
             }
