@@ -60,6 +60,7 @@ import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassButton
 import com.ecosense.app.ui.theme.glassPill
 
 @Composable
@@ -188,7 +189,7 @@ private fun ChatIcon(
 ) {
     val colors = EcoSenseTheme.colors
     val surface = if (solid) Modifier.background(colors.text.copy(alpha = if (enabled) 1f else 0.23f), CircleShape)
-        else Modifier.glassPill(CircleShape, surfaceOpacity = 0.90f)
+        else Modifier.flatGlassButton(CircleShape, surfaceOpacity = 0.90f)
     Box(
         Modifier.size(size.dp).then(surface).testTag(tag)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),

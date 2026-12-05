@@ -57,6 +57,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
+import com.ecosense.app.ui.theme.flatGlassControl
 import com.ecosense.app.ui.theme.glassCard
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -187,7 +188,7 @@ internal fun RecordSelectionStrip(
         sessions.forEach { session ->
             Text(session.displayTitle(),
                 Modifier.widthIn(max = 200.dp)
-                    .glassCard(selected = selectedId == session.id, cornerRadius = EcoSenseRadii.Pill)
+                    .flatGlassControl(selected = selectedId == session.id, cornerRadius = EcoSenseRadii.Pill, onSheet = true)
                     .clickable(role = Role.Button) { onSelect(session) }
                     .testTag("${tagPrefix}_${session.id}").padding(horizontal = 13.dp, vertical = 9.dp),
                 style = EcoSenseTypography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -214,7 +215,7 @@ private fun ExperimentAnalysis(
                 Text(
                     experiment.title,
                     Modifier.widthIn(max = 240.dp)
-                        .glassCard(selected = selected?.id == experiment.id, cornerRadius = EcoSenseRadii.Pill)
+                        .flatGlassControl(selected = selected?.id == experiment.id, cornerRadius = EcoSenseRadii.Pill, onSheet = true)
                         .clickable(role = Role.Button) { onSelect(experiment.id) }
                         .testTag("analysis_experiment_${experiment.id}").padding(horizontal = 13.dp, vertical = 9.dp),
                     style = EcoSenseTypography.bodyMedium, color = colors.text,

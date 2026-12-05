@@ -32,7 +32,7 @@ import com.ecosense.app.ui.shell.GlassDialog
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 
 @Composable
 internal fun RecordExportDialog(
@@ -87,7 +87,7 @@ internal fun RecordSelectionRow(
     enabled: Boolean = true
 ) {
     val colors = EcoSenseTheme.colors
-    val surface = if (compact) Modifier else Modifier.glassCard(selected = checked, cornerRadius = EcoSenseRadii.MenuItem)
+    val surface = if (compact) Modifier else Modifier.flatGlassControl(selected = checked, cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(surface)

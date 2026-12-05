@@ -45,7 +45,10 @@ import com.ecosense.app.feature.advisor.AiWebSource
 import com.ecosense.app.feature.advisor.ByokConnectionDialog
 import com.ecosense.app.feature.advisor.ByokSettings
 import com.ecosense.app.feature.advisor.ReferenceLibrary
+import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.shell.ManagedLocationItem
+import com.ecosense.app.ui.shell.NoiseZoneSelector
+import com.ecosense.app.ui.shell.SystemSettingsDialog
 import com.ecosense.app.ui.shell.RecordChildren
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.glassCard
@@ -162,6 +165,64 @@ class AdvisorReplyRenderingTest {
         composeRule.runOnIdle {
             assertThat(editCount).isEqualTo(1)
             assertThat(deleteCount).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun settingsRowsKeepTheirTopRimWithoutAnInnerBand() {
+        var opened = 0
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = true) {
+                SystemSettingsDialog(
+                    onDismiss = {}, onOpenPermissions = {}, onOpenAiConnection = {},
+                    onCheckUpdate = { opened++ }
+                )
+            }
+        }
+        assertFlatControlFace("system_settings_update", sampleFraction = 0.66f)
+        assertFlatControlFace("system_settings_ai", sampleFraction = 0.72f)
+        writePreview("dark-system-settings-controls.png")
+        composeRule.onNodeWithTag("system_settings_update").performClick()
+        composeRule.runOnIdle { assertThat(opened).isEqualTo(1) }
+    }
+
+    @Test
+    fun darkNoiseSelectorAndDialogButtonKeepAFillAndStayInteractive() {
+        var picked = ""
+        var pressed = 0
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.width(272.dp).background(EcoSenseTheme.colors.glassSheetBg)
+                ) {
+                    NoiseZoneSelector("2", onChoose = { picked = it })
+                    GlassDialogButton("完成", { pressed++ }, Modifier.width(180.dp).testTag("fixture_dialog_button"))
+                }
+            }
+        }
+        assertFlatControlFace("noise_zone_picker", sampleFraction = 0.52f)
+        assertFlatControlFace("fixture_dialog_button", sampleFraction = 0.73f)
+        composeRule.onNodeWithTag("noise_zone_picker").performClick()
+        writePreview("dark-selector-and-dialog-controls.png")
+        composeRule.onNodeWithTag("noise_zone_3").performClick()
+        composeRule.onNodeWithTag("fixture_dialog_button").performClick()
+        composeRule.runOnIdle {
+            assertThat(picked).isEqualTo("3")
+            assertThat(pressed).isEqualTo(1)
+        }
+    }
+
+    private fun assertFlatControlFace(tag: String, sampleFraction: Float) {
+        val area = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        renderAdvisorSurface { image ->
+            val x = (area.left + area.width * sampleFraction).roundToInt()
+            val face = image.getPixel(x, area.center.y.roundToInt())
+            for (fraction in listOf(0.24f, 0.35f, 0.60f, 0.75f, 0.85f)) {
+                val y = (area.top + area.height * fraction).roundToInt()
+                assertThat(image.getPixel(x, y)).isEqualTo(face)
+            }
+            val rim = image.getPixel(x, kotlin.math.ceil(area.top).toInt())
+            assertThat(Color.red(rim)).isGreaterThan(Color.red(face))
         }
     }
 

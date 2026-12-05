@@ -38,7 +38,7 @@ import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 import com.ecosense.app.ui.theme.glassActiveLens
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 import java.util.Locale
 
 private val durationPresets = listOf(0, 10, 30, 60, 300, 1800)
@@ -93,7 +93,7 @@ fun CalibrationSheet(
             )
             Box(
                 modifier = Modifier
-                    .glassCard(cornerRadius = EcoSenseRadii.Pill)
+                    .flatGlassControl(cornerRadius = EcoSenseRadii.Pill, onSheet = true)
                     .clickable(role = Role.Button, onClick = onDismiss)
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
@@ -277,7 +277,7 @@ private fun SelectableChip(
         modifier = Modifier
             .then(
                 if (selected) Modifier.glassActiveLens(CircleShape)
-                else Modifier.glassCard(cornerRadius = EcoSenseRadii.Pill)
+                else Modifier.flatGlassControl(cornerRadius = EcoSenseRadii.Pill, onSheet = true)
             )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)

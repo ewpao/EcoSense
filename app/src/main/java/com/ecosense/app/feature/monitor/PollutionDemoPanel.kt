@@ -48,7 +48,7 @@ import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 import com.ecosense.app.ui.theme.glassCard
-import com.ecosense.app.ui.theme.glassPill
+import com.ecosense.app.ui.theme.flatGlassButton
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
 
@@ -120,7 +120,7 @@ internal fun PollutionDemoPanel(type: PollutionType) {
             }
             IconButton(
                 onClick = { playing = !playing },
-                modifier = Modifier.size(44.dp).glassPill(CircleShape).testTag("pollution_demo_playback")
+                modifier = Modifier.size(44.dp).flatGlassButton(CircleShape).testTag("pollution_demo_playback")
             ) {
                 Icon(
                     if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,

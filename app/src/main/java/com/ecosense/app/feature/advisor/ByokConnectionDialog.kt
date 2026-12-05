@@ -35,7 +35,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 
 @Composable
 internal fun ByokConnectionDialog(
@@ -63,7 +63,7 @@ internal fun ByokConnectionDialog(
     key("connection_modes") {
         GlassDialog("AI 连接", onDismiss) {
             Column(
-                Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
+                Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
                     .selectableGroup().testTag("ai_connection_mode")
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -73,23 +73,50 @@ fun Modifier.glassCard(
 }
 
 /**
- * Dense record rows paint an opaque, uniform face directly into the drawer.
- * No platform elevation layer under the row (the drawer supplies its own shadow).
- * The original top rim is a separate 1 dp stroke, not a fill or an overlay.
+ * Compact rows and chips have one opaque face and no platform elevation layer.
+ * Compose the tint against the intended base to retain the original palette.
+ * Floating panels and full glass cards use glassPill/glassCard instead.
  */
-internal fun Modifier.recordTileSurface(selected: Boolean): Modifier = composed {
+internal fun Modifier.flatGlassControl(
+    selected: Boolean = false,
+    cornerRadius: Dp = EcoSenseRadii.MenuItem,
+    onSheet: Boolean = false
+): Modifier = composed {
     val colors = EcoSenseTheme.colors
-    val shape = RoundedCornerShape(EcoSenseRadii.MenuItem)
-    val tint = if (selected) colors.glassCardBgActive else colors.glassCardBg
-    val face by animateColorAsState(
-        tint.compositeOver(colors.glassSheetBg), tween(220), label = "recordTileFace"
+    flatGlassFace(
+        shape = RoundedCornerShape(cornerRadius),
+        tint = if (selected) colors.glassCardBgActive else colors.glassCardBg,
+        base = if (onSheet) colors.glassSheetBg else colors.bg,
+        border = if (selected) colors.glassCardBorderActive else colors.glassCardBorder,
+        highlight = colors.glassCardHighlight
     )
-    val rim by animateColorAsState(
-        if (selected) colors.glassCardBorderActive else colors.glassCardBorder,
-        tween(220), label = "recordTileBorder"
+}
+
+internal fun Modifier.recordTileSurface(selected: Boolean): Modifier =
+    flatGlassControl(selected = selected, onSheet = true)
+
+internal fun Modifier.flatGlassButton(
+    shape: Shape = CircleShape,
+    surfaceOpacity: Float? = null,
+    onSheet: Boolean = false
+): Modifier = composed {
+    val colors = EcoSenseTheme.colors
+    flatGlassFace(
+        shape = shape,
+        tint = colors.glassPillBg.copy(alpha = surfaceOpacity ?: colors.glassPillBg.alpha),
+        base = if (onSheet) colors.glassSheetBg else colors.bg,
+        border = colors.glassPillBorder,
+        highlight = colors.glassPillHighlight
     )
-    this.clip(shape).background(face).border(1.dp, rim, shape)
-        .topSpecularHighlight(colors.glassCardHighlight)
+}
+
+@Composable
+private fun Modifier.flatGlassFace(
+    shape: Shape, tint: Color, base: Color, border: Color, highlight: Color
+): Modifier {
+    val face by animateColorAsState(tint.compositeOver(base), tween(220), label = "flatGlassFace")
+    val rim by animateColorAsState(border, tween(220), label = "flatGlassBorder")
+    return clip(shape).background(face).border(1.dp, rim, shape).topSpecularHighlight(highlight)
 }
 
 /**

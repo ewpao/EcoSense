@@ -70,8 +70,8 @@ import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 import com.ecosense.app.ui.theme.frostedBackdrop
-import com.ecosense.app.ui.theme.glassCard
-import com.ecosense.app.ui.theme.glassPill
+import com.ecosense.app.ui.theme.flatGlassControl
+import com.ecosense.app.ui.theme.flatGlassButton
 import com.ecosense.app.ui.theme.glassSheet
 import com.ecosense.app.ui.theme.recordTileSurface
 
@@ -175,7 +175,7 @@ internal fun EcoSenseDrawer(
                     if (points.isEmpty()) {
                         Text(
                             "添加地点后可保存监测记录和实验结果。",
-                            modifier = Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
+                            modifier = Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                             color = colors.muted, style = EcoSenseTypography.labelXs
                         )
@@ -201,7 +201,7 @@ internal fun EcoSenseDrawer(
                     }
                     if (unassigned.isNotEmpty()) {
                         Column(
-                            Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem).padding(6.dp),
+                            Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true).padding(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text("未归属地点", Modifier.padding(6.dp), style = EcoSenseTypography.bodyMedium, color = colors.text)
@@ -307,7 +307,7 @@ private fun DrawerRoundButton(
     icon: ImageVector, label: String, tag: String, onClick: () -> Unit, enabled: Boolean = true
 ) {
     val colors = EcoSenseTheme.colors
-    IconButton(onClick, enabled = enabled, modifier = Modifier.size(44.dp).glassPill().testTag(tag)) {
+    IconButton(onClick, enabled = enabled, modifier = Modifier.size(44.dp).flatGlassButton(onSheet = true).testTag(tag)) {
         Icon(icon, label, Modifier.size(18.dp), tint = if (enabled) colors.text else colors.muted)
     }
 }
@@ -337,7 +337,7 @@ private fun DrawerLocationGroup(
     val itemName = if (experiments) "实验" else "记录"
     val itemTag = if (experiments) "experiment" else "record"
     Column(
-        Modifier.fillMaxWidth().glassCard(selected = selected, cornerRadius = EcoSenseRadii.MenuItem)
+        Modifier.fillMaxWidth().flatGlassControl(selected = selected, cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
             .padding(horizontal = 5.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -527,7 +527,7 @@ internal fun GlassDialogButton(
     val surface = if (primary) {
         Modifier.clip(CircleShape).background(if (enabled) colors.inverseBg else colors.track)
     } else {
-        Modifier.glassPill(CircleShape)
+        Modifier.flatGlassButton(CircleShape, onSheet = true)
     }
     Box(
         modifier.then(surface).heightIn(min = 44.dp)

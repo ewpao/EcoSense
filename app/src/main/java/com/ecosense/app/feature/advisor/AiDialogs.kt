@@ -37,7 +37,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -193,7 +193,7 @@ internal fun AiRecordPickerDialog(
             style = EcoSenseTypography.bodyMedium, color = colors.muted
         )
         if (choices.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)
-            .glassCard(cornerRadius = EcoSenseRadii.MenuItem).testTag("ai_picker_results")) {
+            .flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true).testTag("ai_picker_results")) {
             itemsIndexed(choices, key = { _, choice -> choice.id }) { index, choice ->
                 if (index > 0) HorizontalDivider(color = colors.divider)
                 RecordSelectionRow(

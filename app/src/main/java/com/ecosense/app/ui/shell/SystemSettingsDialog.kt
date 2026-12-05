@@ -25,7 +25,7 @@ import com.ecosense.app.BuildConfig
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 
 internal const val FEEDBACK_EMAIL = "ewpaoltf@gmail.com"
 
@@ -82,7 +82,7 @@ private fun SettingsLink(
 ) {
     val colors = EcoSenseTheme.colors
     Row(
-        Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
+        Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
             .heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
             .testTag(tag).padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
