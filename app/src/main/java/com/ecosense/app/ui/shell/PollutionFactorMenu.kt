@@ -58,7 +58,7 @@ internal fun PollutionFactorMenu(
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 .width(184.dp).heightIn(max = maxHeight)
-                .glassSheet(RoundedCornerShape(24.dp), surfaceOpacity = 0.94f)
+                .glassSheet(RoundedCornerShape(24.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(7.dp).selectableGroup().testTag("factor_glass_menu"),
             verticalArrangement = Arrangement.spacedBy(2.dp)

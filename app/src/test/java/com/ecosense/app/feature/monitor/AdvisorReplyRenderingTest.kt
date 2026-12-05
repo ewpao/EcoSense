@@ -7,11 +7,16 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
@@ -41,6 +46,8 @@ import com.ecosense.app.feature.advisor.ByokConnectionDialog
 import com.ecosense.app.feature.advisor.ByokSettings
 import com.ecosense.app.feature.advisor.ReferenceLibrary
 import com.ecosense.app.ui.theme.EcoSenseTheme
+import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.glassSheet
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Rule
@@ -73,6 +80,41 @@ class AdvisorReplyRenderingTest {
         }
         assertThat(lightness).isGreaterThan(0.001f)
         assertThat(lightness).isLessThan(0.12f)
+    }
+
+    @Test
+    fun darkDrawerTileDoesNotShowARectangleFromThePageBehindIt() =
+        assertDrawerTileHidesBackdrop(dark = true)
+
+    @Test
+    fun lightDrawerTileDoesNotShowARectangleFromThePageBehindIt() =
+        assertDrawerTileHidesBackdrop(dark = false)
+
+    private fun assertDrawerTileHidesBackdrop(dark: Boolean) {
+        composeRule.setContent {
+            EcoSenseTheme(darkTheme = dark) {
+                Box(Modifier.width(200.dp).height(100.dp)) {
+                    Row(Modifier.matchParentSize()) {
+                        Box(Modifier.weight(1f).height(100.dp).background(ComposeColor.Black))
+                        Box(Modifier.weight(1f).height(100.dp).background(ComposeColor.White))
+                    }
+                    Box(Modifier.matchParentSize().glassSheet(RoundedCornerShape(14.dp)),
+                        contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Box(Modifier.width(160.dp).height(54.dp).glassCard()
+                            .testTag("drawer_tile_under_test"))
+                    }
+                }
+            }
+        }
+        val tile = composeRule.onNodeWithTag("drawer_tile_under_test").fetchSemanticsNode().boundsInRoot
+        val (left, right) = renderAdvisorSurface { image ->
+            val y = tile.center.y.roundToInt()
+            image.getPixel((tile.left + tile.width / 4).roundToInt(), y) to
+                image.getPixel((tile.right - tile.width / 4).roundToInt(), y)
+        }
+        assertThat(Color.alpha(left)).isEqualTo(255)
+        assertThat(Color.alpha(right)).isEqualTo(255)
+        assertThat(left).isEqualTo(right)
     }
 
     @Test

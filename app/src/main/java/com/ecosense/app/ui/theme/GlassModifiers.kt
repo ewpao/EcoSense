@@ -99,15 +99,16 @@ fun Modifier.glassPill(
 }
 
 /**
- * Tier 3: Frosted overlays with an outline shared by the fill and shadow.
+ * Opaque overlay for menus, dialogs and the record drawer.
+ * The surrounding scrim still dims the page, but content under the overlay must
+ * not show faint rectangles through otherwise flat controls drawn on top.
  */
 fun Modifier.glassSheet(
-    shape: Shape = RoundedCornerShape(EcoSenseRadii.OverlaySheet),
-    surfaceOpacity: Float = 0.98f
+    shape: Shape = RoundedCornerShape(EcoSenseRadii.OverlaySheet)
 ): Modifier = composed {
     val colors = EcoSenseTheme.colors
     val bg by animateColorAsState(
-        targetValue = colors.glassSheetBg.copy(alpha = surfaceOpacity),
+        targetValue = colors.glassSheetBg.copy(alpha = 1f),
         animationSpec = tween(220),
         label = "glassSheetBg"
     )
