@@ -42,6 +42,7 @@ import com.ecosense.app.ui.shell.NoiseZoneSelector
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
+import com.ecosense.app.ui.theme.flatGlassControl
 import com.ecosense.app.ui.theme.glassCard
 import java.util.Locale
 import kotlin.math.abs
@@ -390,7 +391,7 @@ private fun ActionChip(
                         .clip(CircleShape)
                         .background(colors.inverseBg, CircleShape)
                 } else {
-                    Modifier.glassCard(cornerRadius = EcoSenseRadii.Pill)
+                    Modifier.flatGlassControl(cornerRadius = EcoSenseRadii.Pill)
                 }
             )
             .clickable(role = Role.Button, onClick = onClick)

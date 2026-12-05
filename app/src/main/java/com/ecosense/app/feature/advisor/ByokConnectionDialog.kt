@@ -35,7 +35,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 
 @Composable
 internal fun ByokConnectionDialog(
@@ -44,7 +44,10 @@ internal fun ByokConnectionDialog(
     onToggle: (Boolean) -> Unit,
     onClear: () -> Unit,
     onTest: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenLocalModels: (() -> Unit)? = null,
+    localModelName: String? = null,
+    hasLocalModel: Boolean = true
 ) {
     val colors = EcoSenseTheme.colors
     val saved = state.byokSettings
@@ -60,14 +63,20 @@ internal fun ByokConnectionDialog(
     key("connection_modes") {
         GlassDialog("AI 连接", onDismiss) {
             Column(
-                Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
+                Modifier.fillMaxWidth().flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true)
                     .selectableGroup().testTag("ai_connection_mode")
             ) {
-                AiModeRow("端侧 AI", "本机离线 · $LOCAL_AI_MODEL",
-                    selected = !state.byokActive, enabled = canChange,
-                    onSelect = {
-                        if (state.byokActive) onToggle(false)
-                    }, modifier = Modifier.testTag("ai_local_select"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AiModeRow(
+                        "端侧 AI", "本机离线 · ${localModelName ?: if (hasLocalModel) LOCAL_AI_MODEL else "未启用模型"}",
+                        selected = !state.byokActive, enabled = canChange,
+                        onSelect = { if (state.byokActive) onToggle(false) },
+                        modifier = Modifier.weight(1f).testTag("ai_local_select")
+                    )
+                    if (onOpenLocalModels != null) {
+                        AiModeConfigureButton(onOpenLocalModels, canChange, "ai_local_configure")
+                    }
+                }
 
                 if (state.byokAvailable) {
                     HorizontalDivider(color = colors.divider)
@@ -79,11 +88,7 @@ internal fun ByokConnectionDialog(
                             modifier = Modifier.weight(1f).testTag(if (saved == null) "ai_byok_configure" else "ai_byok_toggle")
                         )
                         if (saved != null) {
-                            TextButton(onClick = { configuring = true }, enabled = canChange,
-                                modifier = Modifier.padding(end = 3.dp).testTag("ai_byok_configure")) {
-                                Text("配置", color = if (canChange) colors.text else colors.muted,
-                                    style = EcoSenseTypography.labelXs)
-                            }
+                            AiModeConfigureButton({ configuring = true }, canChange, "ai_byok_configure")
                         }
                     }
                 }
@@ -94,11 +99,19 @@ internal fun ByokConnectionDialog(
             ConnectionMessage(state.connectionMessage)
             val testLabel = if (state.byokActive) "测试 API" else "测试模型"
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassDialogButton(testLabel, onTest, enabled = canChange && !state.busy,
+                GlassDialogButton(testLabel, onTest, enabled = canChange && !state.busy && (state.byokActive || hasLocalModel),
                     modifier = Modifier.weight(1f).testTag("ai_test_connection"))
                 GlassDialogButton("完成", onDismiss, Modifier.weight(1f), primary = true)
             }
         }
+    }
+}
+
+@Composable
+private fun AiModeConfigureButton(onClick: () -> Unit, enabled: Boolean, tag: String) {
+    val colors = EcoSenseTheme.colors
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.padding(end = 3.dp).testTag(tag)) {
+        Text("配置", color = if (enabled) colors.text else colors.muted, style = EcoSenseTypography.labelXs)
     }
 }
 

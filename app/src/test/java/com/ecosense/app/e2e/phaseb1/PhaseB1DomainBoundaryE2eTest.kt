@@ -82,7 +82,7 @@ class PhaseB1DomainBoundaryE2eTest {
 
     @Suppress("DEPRECATION")
     @Test
-    fun t1_f02_02_manifestAllowsHttpsAdvisorWithoutNetworkStatePermissions() {
+    fun t1_f02_02_manifestAllowsHttpsAndMeteringChecksWithoutWifiDetails() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         OfflineAuditOracle.assertOfflinePermissions(context)
 

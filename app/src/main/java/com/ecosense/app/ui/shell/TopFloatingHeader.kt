@@ -278,7 +278,7 @@ private fun HeaderActionMenu(
     ) {
         Column(
             Modifier.padding(horizontal = 8.dp, vertical = 3.dp).width(176.dp)
-                .glassSheet(RoundedCornerShape(24.dp), surfaceOpacity = 0.94f).padding(7.dp),
+                .glassSheet(RoundedCornerShape(24.dp)).padding(7.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             for ((label, tag, action) in actions) {

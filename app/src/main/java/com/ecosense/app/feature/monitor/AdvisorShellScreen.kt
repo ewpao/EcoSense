@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
+import com.ecosense.app.ui.theme.flatGlassControl
 import com.ecosense.app.ui.theme.glassCard
 import com.ecosense.app.ui.theme.glassPill
 
@@ -102,7 +103,7 @@ internal fun AdvisorPromptChips(onClickChip: (String) -> Unit) {
     ) {
         chips.forEach { (label, prompt) ->
             Box(
-                Modifier.glassCard(cornerRadius = EcoSenseRadii.Pill)
+                Modifier.flatGlassControl(cornerRadius = EcoSenseRadii.Pill)
                     .clickable(role = Role.Button) { onClickChip(prompt) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {

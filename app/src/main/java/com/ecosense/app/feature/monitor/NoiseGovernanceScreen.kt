@@ -50,6 +50,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTypography
+import com.ecosense.app.ui.theme.flatGlassControl
 import com.ecosense.app.ui.theme.glassCard
 
 internal data class NoiseGovernancePicker(
@@ -171,7 +172,7 @@ private fun GovernanceStepCard(
 ) {
     val colors = EcoSenseTheme.colors
     val expanded = step == current
-    Column(Modifier.fillMaxWidth().glassCard(selected = expanded, cornerRadius = EcoSenseRadii.MenuItem)
+    Column(Modifier.fillMaxWidth().flatGlassControl(selected = expanded, cornerRadius = EcoSenseRadii.MenuItem)
         .testTag("lab_step_card_${step.name.lowercase()}")) {
         val activation = if (enabled && !expanded) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier
         Row(Modifier.fillMaxWidth().then(activation)

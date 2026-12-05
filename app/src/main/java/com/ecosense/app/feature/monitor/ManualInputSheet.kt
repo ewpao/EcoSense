@@ -36,7 +36,7 @@ import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 import com.ecosense.app.ui.theme.glassActiveLens
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 
 @Composable
 fun ManualInputSheet(
@@ -125,7 +125,7 @@ fun ManualInputSheet(
             )
             Box(
                 modifier = Modifier
-                    .glassCard(cornerRadius = EcoSenseRadii.Pill)
+                    .flatGlassControl(cornerRadius = EcoSenseRadii.Pill, onSheet = true)
                     .clickable(role = Role.Button, onClick = onDismiss)
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
@@ -145,12 +145,12 @@ fun ManualInputSheet(
             TextButton(
                 onClick = { onImport(selectedType, unitAndSubType.first, unitAndSubType.second, recordTitle) },
                 enabled = !effectiveSubmitting,
-                modifier = Modifier.glassCard(cornerRadius = EcoSenseRadii.Pill).testTag("manual_import_excel")
+                modifier = Modifier.flatGlassControl(cornerRadius = EcoSenseRadii.Pill, onSheet = true).testTag("manual_import_excel")
             ) { Text("导入 Excel") }
             TextButton(
                 onClick = { onAiImport(selectedType, unitAndSubType.first, unitAndSubType.second, recordTitle) },
                 enabled = !effectiveSubmitting,
-                modifier = Modifier.glassCard(cornerRadius = EcoSenseRadii.Pill).testTag("manual_ai_import_excel")
+                modifier = Modifier.flatGlassControl(cornerRadius = EcoSenseRadii.Pill, onSheet = true).testTag("manual_ai_import_excel")
             ) { Text("AI 分析导入") }
         }
         Text(
@@ -410,7 +410,7 @@ private fun ManualChip(
         modifier = modifier
             .then(
                 if (selected) Modifier.glassActiveLens(CircleShape)
-                else Modifier.glassCard(cornerRadius = EcoSenseRadii.Pill)
+                else Modifier.flatGlassControl(cornerRadius = EcoSenseRadii.Pill, onSheet = true)
             )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)

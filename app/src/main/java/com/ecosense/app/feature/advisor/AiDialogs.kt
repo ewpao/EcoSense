@@ -37,7 +37,7 @@ import com.ecosense.app.ui.shell.GlassDialogButton
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
-import com.ecosense.app.ui.theme.glassCard
+import com.ecosense.app.ui.theme.flatGlassControl
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -53,14 +53,21 @@ internal fun AiConnectionDialog(
     onSave: (String) -> Unit,
     onClear: () -> Unit,
     onTest: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenLocalModels: (() -> Unit)? = null,
+    localModelName: String? = null,
+    hasLocalModel: Boolean = true
 ) {
     val colors = EcoSenseTheme.colors
     if (state.onDevice) {
         GlassDialog("端侧 AI 模型", onDismiss) {
-            Text("$LOCAL_AI_MODEL · GGUF Q4_1", style = EcoSenseTypography.bodyMedium, color = colors.text)
-            Text("问询与 AI 导入都在手机上运行。首次加载会准备约 192 MB 的模型文件。",
+            Text(localModelName ?: if (hasLocalModel) LOCAL_AI_MODEL else "未启用模型", style = EcoSenseTypography.bodyMedium, color = colors.text)
+            Text("问询与 AI 导入都在手机上运行。点「配置」下载或导入模型后启用。",
                 style = EcoSenseTypography.labelXs, color = colors.muted)
+            if (onOpenLocalModels != null) {
+                GlassDialogButton("配置", onOpenLocalModels, enabled = !state.connectionBusy && !state.historyLoading,
+                    modifier = Modifier.testTag("ai_local_configure"))
+            }
             state.connectionMessage?.let {
                 Text(it, style = EcoSenseTypography.labelXs, color = colors.muted,
                     modifier = Modifier.testTag("ai_connection_message"))
@@ -69,7 +76,7 @@ internal fun AiConnectionDialog(
                 GlassDialogButton("完成", onDismiss)
                 GlassDialogButton(
                     if (state.connectionBusy) "加载中" else "测试模型", onTest,
-                    enabled = !state.connectionBusy && !state.busy, primary = true,
+                    enabled = hasLocalModel && !state.connectionBusy && !state.busy, primary = true,
                     modifier = Modifier.testTag("ai_test_connection")
                 )
             }
@@ -186,7 +193,7 @@ internal fun AiRecordPickerDialog(
             style = EcoSenseTypography.bodyMedium, color = colors.muted
         )
         if (choices.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)
-            .glassCard(cornerRadius = EcoSenseRadii.MenuItem).testTag("ai_picker_results")) {
+            .flatGlassControl(cornerRadius = EcoSenseRadii.MenuItem, onSheet = true).testTag("ai_picker_results")) {
             itemsIndexed(choices, key = { _, choice -> choice.id }) { index, choice ->
                 if (index > 0) HorizontalDivider(color = colors.divider)
                 RecordSelectionRow(
