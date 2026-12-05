@@ -6,13 +6,13 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 下载和安装
 
-打开 [最新正式发布页](https://github.com/ewpao/EcoSense/releases/latest)，在 **Assets** 中下载 `EcoSense-v0.5.4.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
+打开 [最新正式发布页](https://github.com/ewpao/EcoSense/releases/latest)，在 **Assets** 中下载 `EcoSense-v0.5.5.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
 
 | 安装项目 | 要求 |
 | --- | --- |
 | Android 版本 | 64 位 Android 8.0（API 26）或更高，支持 `arm64-v8a` 和 `x86_64` |
 | 应用包名 | `com.ecosense.app` |
-| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.4`，构建号 `28` |
+| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.5`，构建号 `29` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
 v0.5.2 安装包包括旧版模型。v0.5.3 改为按需安装模型，不随 APK 附带权重。
@@ -199,7 +199,7 @@ EcoSense 自有源码和文档采用 [MIT 许可证](LICENSE)。随应用分发�
 发布下一版时，用原发布证书签名，命名为 `EcoSense-vX.Y.Z.apk`。用 Android SDK Build Tools 的 `aapt` 和 `apksigner` 验签并生成清单：
 
 ```bash
-python tools/write-update-manifest.py EcoSense-v0.5.4.apk --previous-apk EcoSense-v0.5.3.apk
+python tools/write-update-manifest.py EcoSense-v0.5.5.apk --previous-apk EcoSense-v0.5.4.apk
 ```
 
 把 APK 和同目录的 `update.json` 一起上传到对应的正式 tag Release。签名或包名不一致、构建号未增加、缺少清单、或清单未匹配时，不应提供 App 内更新。不要把调试或未签名 APK 作为正式资产发布。
