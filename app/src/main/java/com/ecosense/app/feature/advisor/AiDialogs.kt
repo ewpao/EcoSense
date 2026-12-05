@@ -62,10 +62,11 @@ internal fun AiConnectionDialog(
     if (state.onDevice) {
         GlassDialog("端侧 AI 模型", onDismiss) {
             Text(localModelName ?: if (hasLocalModel) LOCAL_AI_MODEL else "未启用模型", style = EcoSenseTypography.bodyMedium, color = colors.text)
-            Text("问询与 AI 导入都在手机上运行。请在模型管理中下载后启用。",
+            Text("问询与 AI 导入都在手机上运行。点「配置」下载或导入模型后启用。",
                 style = EcoSenseTypography.labelXs, color = colors.muted)
             if (onOpenLocalModels != null) {
-                GlassDialogButton("模型管理", onOpenLocalModels, modifier = Modifier.testTag("ai_local_model_manage"))
+                GlassDialogButton("配置", onOpenLocalModels, enabled = !state.connectionBusy && !state.historyLoading,
+                    modifier = Modifier.testTag("ai_local_configure"))
             }
             state.connectionMessage?.let {
                 Text(it, style = EcoSenseTypography.labelXs, color = colors.muted,

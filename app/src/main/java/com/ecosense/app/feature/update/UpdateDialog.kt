@@ -1,11 +1,18 @@
 package com.ecosense.app.feature.update
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -61,7 +68,19 @@ internal fun UpdateDialog(updater: AppUpdates, state: UpdateState, onDismiss: ()
             }
             is UpdateState.Message -> {
                 Text(state.text, color = colors.text, style = EcoSenseTypography.bodyMedium)
-                GlassDialogButton("知道了", close)
+                var cannotOpenBrowser by remember { mutableStateOf(false) }
+                if (cannotOpenBrowser) Text("请在浏览器打开 github.com/$UPDATE_REPO/releases/latest。", color = colors.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassDialogButton("知道了", close)
+                    if (state.showReleaseLink) GlassDialogButton("查看发布页", {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/$UPDATE_REPO/releases/latest")))
+                        } catch (_: ActivityNotFoundException) {
+                            cannotOpenBrowser = true
+                        }
+                    })
+                }
             }
             UpdateState.Idle -> GlassDialogButton("返回", close)
         }

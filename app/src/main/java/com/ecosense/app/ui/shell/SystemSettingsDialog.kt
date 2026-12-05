@@ -47,7 +47,7 @@ internal fun SystemSettingsDialog(
             if (aiOnDevice && !aiByokAvailable) "端侧 AI" else "AI 连接",
             aiModeLabel ?: when {
                 aiByokAvailable -> "端侧模型与自带 API Key"
-                aiOnDevice -> "模型管理与加载测试"
+                aiOnDevice -> "模型配置与加载测试"
                 else -> "内测凭证、连接测试和剩余用量"
             },
             "system_settings_ai", onOpenAiConnection

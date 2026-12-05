@@ -116,7 +116,7 @@ internal fun aiErrorMessage(code: String): String = when (code) {
     "experiment_read" -> "读取所选实验失败，请重试。"
     "experiment_local_only" -> "实验解读仅支持端侧模型。"
     "local_unsupported" -> "这台设备无法加载端侧推理组件。"
-    "local_model_missing" -> "尚未启用端侧模型。请在「系统设置 → AI 连接 → 模型管理」中下载并使用模型。"
+    "local_model_missing" -> "尚未启用端侧模型。请在「系统设置 → AI 连接 → 端侧 AI 的配置」中下载并使用模型。"
     "local_model_invalid" -> "无法加载该端侧模型。请确认文件完整且设备有足够可用内存。"
     "local_storage" -> "无法准备端侧模型，请检查手机可用存储空间。"
     "local_generation" -> "本机生成未完成，可以手动重试。"

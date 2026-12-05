@@ -15,6 +15,8 @@ import com.ecosense.app.BuildConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -37,7 +39,7 @@ internal sealed interface UpdateState {
     data class Offer(val update: OfferedUpdate, val message: String? = null) : UpdateState
     data class Downloading(val progress: Int) : UpdateState
     data class Ready(val update: OfferedUpdate, val file: File, val message: String? = null) : UpdateState
-    data class Message(val text: String) : UpdateState
+    data class Message(val text: String, val showReleaseLink: Boolean = false) : UpdateState
 }
 
 internal class AppUpdates(context: Context) {
@@ -69,25 +71,62 @@ internal class AppUpdates(context: Context) {
                 val release = parseUpdateRelease(fetchSmall(
                     "https://api.github.com/repos/$UPDATE_REPO/releases/latest", 1024L * 1024,
                     "application/vnd.github+json"))
-                val meta = manifestAsset(release)
-                val update = meta?.let { resolveUpdate(release, fetchSmall(it.browser_download_url, 8192),
-                    BuildConfig.VERSION_CODE.toLong()) }
-                update?.let { UpdateState.Offer(it) }
-                    ?: if (manual) UpdateState.Message("当前没有可安装的正式更新。") else UpdateState.Idle
+                if (isCurrentOrOlderRelease(release, BuildConfig.VERSION_NAME)) {
+                    if (manual) UpdateState.Message("已是最新版本。") else UpdateState.Idle
+                } else {
+                    val meta = manifestAsset(release)
+                        ?: throw UpdateError("正式版本缺少有效的更新清单。")
+                    val metadata = fetchManifest(meta)
+                    val update = resolveUpdate(release, metadata, BuildConfig.VERSION_CODE.toLong())
+                        ?: throw UpdateError("新版本的更新清单不符合校验要求。")
+                    UpdateState.Offer(update)
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                if (manual) UpdateState.Message("检查更新失败，请检查网络后重试。") else UpdateState.Idle
+            } catch (e: Exception) {
+                val message = when (e) {
+                    is UpdateError -> e.message ?: "GitHub 更新信息无法读取。"
+                    is UnknownHostException -> "无法解析 GitHub 域名，请切换网络后重试。"
+                    is SocketTimeoutException -> "连接 GitHub 超时，请稍后重试。"
+                    is IOException -> "无法连接 GitHub，请检查网络后重试。"
+                    else -> "GitHub 返回的更新信息无法读取。"
+                }
+                if (manual) UpdateState.Message(message, showReleaseLink = true) else UpdateState.Idle
             }
             _state.value = next
         }
     }
 
-    private fun fetchSmall(url: String, limit: Long, accept: String = "application/octet-stream"): String =
-        client.newCall(Request.Builder().url(url).header("Accept", accept).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Update metadata HTTP ${response.code}")
-            val source = response.body?.source() ?: throw IOException("Empty update metadata")
-            if (source.request(limit + 1)) throw IOException("Update metadata too large")
+    private fun fetchManifest(asset: UpdateAsset): String {
+        releaseAssetApiUrl(asset)?.let { url ->
+            try {
+                return fetchSmall(url, 8192, apiAsset = true)
+            } catch (_: IOException) {
+                // Some networks or API responses can only use the public browser asset route.
+            }
+        }
+        return fetchSmall(asset.browser_download_url, 8192)
+    }
+
+    private fun fetchSmall(
+        url: String, limit: Long, accept: String = "application/octet-stream", apiAsset: Boolean = false
+    ): String = client.newCall(Request.Builder().url(url).header("Accept", accept).apply {
+        if (apiAsset) header("X-GitHub-Api-Version", "2022-11-28")
+    }.build()).execute().use { response ->
+            if (apiAsset && response.isSuccessful && response.request.url.host == "api.github.com" &&
+                response.header("Content-Type").orEmpty().startsWith("application/json", ignoreCase = true)) {
+                throw UpdateError("GitHub 未返回可下载的更新清单。")
+            }
+            if (!response.isSuccessful) {
+                val message = when {
+                    response.code == 429 || (response.code == 403 && response.header("X-RateLimit-Remaining") == "0") ->
+                        "GitHub 请求过多，请稍后重试。"
+                    else -> "GitHub 更新请求失败（HTTP ${response.code}）。"
+                }
+                throw UpdateError(message)
+            }
+            val source = response.body?.source() ?: throw UpdateError("GitHub 返回了空的更新信息。")
+            if (source.request(limit + 1)) throw UpdateError("GitHub 返回的更新信息超过大小限制。")
             source.readUtf8()
         }
 

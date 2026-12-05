@@ -66,11 +66,17 @@ internal fun ByokConnectionDialog(
                 Modifier.fillMaxWidth().glassCard(cornerRadius = EcoSenseRadii.MenuItem)
                     .selectableGroup().testTag("ai_connection_mode")
             ) {
-                AiModeRow("端侧 AI", "本机离线 · ${localModelName ?: if (hasLocalModel) LOCAL_AI_MODEL else "未启用模型"}",
-                    selected = !state.byokActive, enabled = canChange,
-                    onSelect = {
-                        if (state.byokActive) onToggle(false)
-                    }, modifier = Modifier.testTag("ai_local_select"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AiModeRow(
+                        "端侧 AI", "本机离线 · ${localModelName ?: if (hasLocalModel) LOCAL_AI_MODEL else "未启用模型"}",
+                        selected = !state.byokActive, enabled = canChange,
+                        onSelect = { if (state.byokActive) onToggle(false) },
+                        modifier = Modifier.weight(1f).testTag("ai_local_select")
+                    )
+                    if (onOpenLocalModels != null) {
+                        AiModeConfigureButton(onOpenLocalModels, canChange, "ai_local_configure")
+                    }
+                }
 
                 if (state.byokAvailable) {
                     HorizontalDivider(color = colors.divider)
@@ -82,17 +88,10 @@ internal fun ByokConnectionDialog(
                             modifier = Modifier.weight(1f).testTag(if (saved == null) "ai_byok_configure" else "ai_byok_toggle")
                         )
                         if (saved != null) {
-                            TextButton(onClick = { configuring = true }, enabled = canChange,
-                                modifier = Modifier.padding(end = 3.dp).testTag("ai_byok_configure")) {
-                                Text("配置", color = if (canChange) colors.text else colors.muted,
-                                    style = EcoSenseTypography.labelXs)
-                            }
+                            AiModeConfigureButton({ configuring = true }, canChange, "ai_byok_configure")
                         }
                     }
                 }
-            }
-            if (onOpenLocalModels != null) {
-                GlassDialogButton("模型管理", onOpenLocalModels, modifier = Modifier.testTag("ai_local_model_manage"))
             }
             if (state.byokActive) {
                 Text("测试会发送一条短消息，按服务商计费。", color = colors.muted, style = EcoSenseTypography.labelXs)
@@ -105,6 +104,14 @@ internal fun ByokConnectionDialog(
                 GlassDialogButton("完成", onDismiss, Modifier.weight(1f), primary = true)
             }
         }
+    }
+}
+
+@Composable
+private fun AiModeConfigureButton(onClick: () -> Unit, enabled: Boolean, tag: String) {
+    val colors = EcoSenseTheme.colors
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.padding(end = 3.dp).testTag(tag)) {
+        Text("配置", color = if (enabled) colors.text else colors.muted, style = EcoSenseTypography.labelXs)
     }
 }
 

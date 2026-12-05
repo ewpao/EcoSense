@@ -64,7 +64,7 @@ internal fun LocalModelDialog(engine: PocketEngine, onDismiss: () -> Unit, canSw
         }
         return
     }
-    GlassDialog("端侧 AI 模型管理", ::dismiss) {
+    GlassDialog("配置端侧 AI", ::dismiss) {
         Text("当前模型：${LocalModelCatalog.byId(state.selected)?.name ?: "未启用"}",
             color = colors.text, style = EcoSenseTypography.bodyMedium, modifier = Modifier.testTag("local_model_selected"))
         Text("下载后点「使用」。下载大小不等于运行内存；下载过程中可返回本页查看。暂不支持断点续传。",

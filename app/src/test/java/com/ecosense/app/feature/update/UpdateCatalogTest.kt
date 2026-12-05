@@ -1,6 +1,8 @@
 package com.ecosense.app.feature.update
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -20,6 +22,24 @@ class UpdateCatalogTest {
         assertEquals(28L, offer.versionCode)
         assertEquals(apk, offer.asset)
         assertEquals("0.5.4", offer.version)
+    }
+
+    @Test fun manifestApiUrlRequiresPositiveAssetId() {
+        val asset = requireNotNull(manifestAsset(release))
+        assertNull(releaseAssetApiUrl(asset))
+        assertNull(releaseAssetApiUrl(asset.copy(id = 0)))
+        assertEquals("https://api.github.com/repos/$UPDATE_REPO/releases/assets/123",
+            releaseAssetApiUrl(asset.copy(id = 123)))
+    }
+
+    @Test fun onlyNewerStableVersionsNeedManifestRequest() {
+        assertTrue(isCurrentOrOlderRelease(release, "0.5.4"))
+        assertTrue(isCurrentOrOlderRelease(release.copy(tag_name = "v0.5.3"), "0.5.4"))
+        assertFalse(isCurrentOrOlderRelease(release, "0.5.3"))
+        assertFalse(isCurrentOrOlderRelease(release.copy(tag_name = "v0.5.10"), "0.5.4"))
+        assertFalse(isCurrentOrOlderRelease(release.copy(prerelease = true), "0.5.4"))
+        assertFalse(isCurrentOrOlderRelease(release.copy(draft = true), "0.5.4"))
+        assertFalse(isCurrentOrOlderRelease(release, "0.5.4-debug"))
     }
 
     @Test fun neverOffersDowngradeOrReinstall() {

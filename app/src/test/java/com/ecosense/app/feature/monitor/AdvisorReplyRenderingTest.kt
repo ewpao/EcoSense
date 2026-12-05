@@ -174,6 +174,7 @@ class AdvisorReplyRenderingTest {
             connectionBusy = false))
         var saved: Triple<String, String, String>? = null
         var tested = 0
+        var localConfigurations = 0
         composeRule.setContent {
             EcoSenseTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(EcoSenseTheme.colors.bg)) {
@@ -185,10 +186,15 @@ class AdvisorReplyRenderingTest {
                         },
                         onToggle = { enabled -> state.value = state.value.copy(byokActive = enabled,
                             onDevice = !enabled) },
-                        onClear = {}, onTest = { tested++ }, onDismiss = {})
+                        onClear = {}, onTest = { tested++ }, onDismiss = {},
+                        onOpenLocalModels = { localConfigurations++ })
                 }
             }
         }
+        composeRule.onNodeWithTag("ai_local_select").assertIsSelected()
+        composeRule.onNodeWithText("模型管理").assertDoesNotExist()
+        composeRule.onNodeWithTag("ai_local_configure").performClick()
+        composeRule.runOnIdle { assertThat(localConfigurations).isEqualTo(1) }
         composeRule.onNodeWithTag("ai_local_select").assertIsSelected()
         composeRule.onNodeWithTag("ai_byok_base").assertDoesNotExist()
         writePreview("ai-mode-selection.png")

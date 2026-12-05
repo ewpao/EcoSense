@@ -17,7 +17,12 @@ internal data class UpdateRelease(
 )
 
 @Serializable
-internal data class UpdateAsset(val name: String, val size: Long, val browser_download_url: String)
+internal data class UpdateAsset(
+    val name: String, val size: Long, val browser_download_url: String, val id: Long? = null
+)
+
+internal fun releaseAssetApiUrl(asset: UpdateAsset): String? =
+    asset.id?.takeIf { it > 0 }?.let { "https://api.github.com/repos/$UPDATE_REPO/releases/assets/$it" }
 
 @Serializable
 internal data class UpdateManifest(val schemaVersion: Int, val versionCode: Long, val apk: String, val sha256: String)
@@ -30,6 +35,17 @@ private val stableTag = Regex("v[0-9]+\\.[0-9]+\\.[0-9]+")
 private val hexSha = Regex("[0-9a-f]{64}")
 
 internal fun parseUpdateRelease(raw: String): UpdateRelease = json.decodeFromString(raw)
+
+internal fun isCurrentOrOlderRelease(release: UpdateRelease, currentVersion: String): Boolean {
+    if (release.draft || release.prerelease || !stableTag.matches(release.tag_name) ||
+        !stableTag.matches("v$currentVersion")) return false
+    val latest = release.tag_name.removePrefix("v").split('.').map { it.toLongOrNull() ?: return false }
+    val installed = currentVersion.split('.').map { it.toLongOrNull() ?: return false }
+    for (index in latest.indices) {
+        if (latest[index] != installed[index]) return latest[index] < installed[index]
+    }
+    return true
+}
 
 internal fun manifestAsset(release: UpdateRelease): UpdateAsset? {
     if (release.draft || release.prerelease || !stableTag.matches(release.tag_name)) return null
