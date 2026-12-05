@@ -73,6 +73,7 @@ import com.ecosense.app.ui.theme.frostedBackdrop
 import com.ecosense.app.ui.theme.glassCard
 import com.ecosense.app.ui.theme.glassPill
 import com.ecosense.app.ui.theme.glassSheet
+import com.ecosense.app.ui.theme.recordTileSurface
 
 private data class LocationEditorRequest(val point: MonitoringPoint? = null)
 
@@ -414,7 +415,7 @@ private fun LocationRecords(
 }
 
 @Composable
-private fun RecordChildren(
+internal fun RecordChildren(
     records: List<ManagedLocationItem>,
     itemName: String,
     itemTag: String,
@@ -431,7 +432,8 @@ private fun RecordChildren(
         key(record.id) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp)
-                    .glassCard(selected = record.id == selectedRecordId, cornerRadius = EcoSenseRadii.MenuItem),
+                    .recordTileSurface(selected = record.id == selectedRecordId)
+                    .testTag("drawer_${itemTag}_surface_${record.id}"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
