@@ -22,6 +22,13 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            // Large Robolectric test artifacts can hit rate limits on the shared CI runner IP.
+            maven("https://maven-central.storage-download.googleapis.com/maven2") {
+                name = "GoogleHostedCentralForRobolectric"
+                content { includeGroup("org.robolectric") }
+            }
+        }
         mavenCentral()
     }
 }
