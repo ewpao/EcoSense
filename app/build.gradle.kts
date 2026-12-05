@@ -27,8 +27,8 @@ android {
         applicationId = "com.ecosense.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.5.5"
+        versionCode = 30
+        versionName = "0.5.6"
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
             cmake {

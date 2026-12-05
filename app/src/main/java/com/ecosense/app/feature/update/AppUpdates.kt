@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -51,6 +52,8 @@ internal class AppUpdates(context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(35, TimeUnit.SECONDS).build()
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state = _state.asStateFlow()
+    // A tap during an automatic check should reuse the request but still show its result.
+    @Volatile private var showCheckResult = false
     @Volatile private var transfer: Job? = null
     @Volatile private var downloadCall: Call? = null
 
@@ -60,7 +63,10 @@ internal class AppUpdates(context: Context) {
 
     // Called from the UI. Start first to prevent duplicate checks across activity recreation.
     fun check(manual: Boolean) {
-        if (!enabled || _state.value != UpdateState.Idle) return
+        if (!enabled) return
+        if (manual) showCheckResult = true
+        if (_state.value != UpdateState.Idle) return
+        showCheckResult = manual
         val now = System.currentTimeMillis()
         val then = prefs.getLong("last_check", 0L)
         if (!manual && now >= then && now - then < 24 * 60 * 60 * 1000L) return
@@ -68,19 +74,15 @@ internal class AppUpdates(context: Context) {
         _state.value = UpdateState.Checking
         scope.launch {
             val next = try {
-                val release = parseUpdateRelease(fetchSmall(
-                    "https://api.github.com/repos/$UPDATE_REPO/releases/latest", 1024L * 1024,
-                    "application/vnd.github+json"))
-                if (isCurrentOrOlderRelease(release, BuildConfig.VERSION_NAME)) {
-                    if (manual) UpdateState.Message("已是最新版本。") else UpdateState.Idle
-                } else {
-                    val meta = manifestAsset(release)
-                        ?: throw UpdateError("正式版本缺少有效的更新清单。")
-                    val metadata = fetchManifest(meta)
-                    val update = resolveUpdate(release, metadata, BuildConfig.VERSION_CODE.toLong())
-                        ?: throw UpdateError("新版本的更新清单不符合校验要求。")
-                    UpdateState.Offer(update)
+                val update = try {
+                    checkApi()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    checkPublic()
                 }
+                if (update != null) UpdateState.Offer(update)
+                else if (showCheckResult) UpdateState.Message("已是最新版本。")
+                else UpdateState.Idle
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -91,10 +93,43 @@ internal class AppUpdates(context: Context) {
                     is IOException -> "无法连接 GitHub，请检查网络后重试。"
                     else -> "GitHub 返回的更新信息无法读取。"
                 }
-                if (manual) UpdateState.Message(message, showReleaseLink = true) else UpdateState.Idle
+                if (showCheckResult) UpdateState.Message("检查更新：$message", showReleaseLink = true) else UpdateState.Idle
             }
             _state.value = next
         }
+    }
+
+    private fun checkApi(): OfferedUpdate? {
+        val release = parseUpdateRelease(fetchSmall(
+            "https://api.github.com/repos/$UPDATE_REPO/releases/latest", 1024L * 1024,
+            "application/vnd.github+json"))
+        if (isCurrentOrOlderRelease(release, BuildConfig.VERSION_NAME)) return null
+        val meta = manifestAsset(release) ?: throw UpdateError("正式版本缺少有效的更新清单。")
+        return resolveUpdate(release, fetchManifest(meta), BuildConfig.VERSION_CODE.toLong())
+            ?: throw UpdateError("新版本的更新清单不符合校验要求。")
+    }
+
+    private fun checkPublic(): OfferedUpdate? {
+        val tag = client.newCall(Request.Builder().url(UPDATE_RELEASE_PAGE).head().build())
+            .execute().use { response ->
+                if (!response.isSuccessful) throw UpdateError("无法读取 GitHub 发布页（HTTP ${response.code}）。")
+                tagFromLatestReleasePage(response.request.url.toString())
+                    ?: throw UpdateError("无法从 GitHub 发布页识别正式版本。")
+            }
+        // The exact official Latest redirect determines the version, not parsed HTML.
+        val stableRelease = UpdateRelease(tag, false, false, assets = emptyList())
+        if (isCurrentOrOlderRelease(stableRelease, BuildConfig.VERSION_NAME)) return null
+        val metadata = fetchSmall(publicAssetUrl(tag, "update.json"), 8192)
+        val name = "EcoSense-$tag.apk"
+        val size = client.newCall(Request.Builder().url(publicAssetUrl(tag, name))
+            .header("Accept-Encoding", "identity").head().build()).execute().use { response ->
+            if (!response.isSuccessful) throw UpdateError("无法读取安装包大小（HTTP ${response.code}）。")
+            response.header("Content-Length")?.toLongOrNull()
+                ?: throw UpdateError("无法读取安装包大小。")
+        }
+        return resolveUpdate(publicRelease(tag, metadata.toByteArray(Charsets.UTF_8).size.toLong(), size),
+            metadata, BuildConfig.VERSION_CODE.toLong())
+            ?: throw UpdateError("新版本的更新清单不符合校验要求。")
     }
 
     private fun fetchManifest(asset: UpdateAsset): String {
@@ -144,41 +179,16 @@ internal class AppUpdates(context: Context) {
                 if (!dir.isDirectory && !dir.mkdirs()) throw UpdateError("无法创建下载目录。")
                 if (dir.usableSpace < update.asset.size + 16 * 1024 * 1024L) throw UpdateError("手机存储空间不足。")
                 val apk = File(dir, update.asset.name)
-                val digest = MessageDigest.getInstance("SHA-256")
                 val active = currentCoroutineContext()
-                val call = client.newCall(Request.Builder().url(update.asset.browser_download_url)
-                    .header("Accept-Encoding", "identity").build())
-                downloadCall = call
-                active.ensureActive()
-                call.execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("Update APK HTTP ${response.code}")
-                    val body = response.body ?: throw IOException("Empty APK")
-                    if (body.contentLength() >= 0 && body.contentLength() != update.asset.size)
-                        throw UpdateError("安装包大小不匹配。")
-                    body.byteStream().use { input ->
-                        FileOutputStream(part).use { out ->
-                            val buffer = ByteArray(256 * 1024)
-                            var total = 0L
-                            var prior = -1
-                            while (true) {
-                                active.ensureActive()
-                                requireUnmetered()
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                if (total > update.asset.size) throw UpdateError("安装包大小不匹配。")
-                                digest.update(buffer, 0, count)
-                                out.write(buffer, 0, count)
-                                val percent = (total * 100 / update.asset.size).toInt().coerceAtMost(99)
-                                if (percent != prior) {
-                                    _state.value = UpdateState.Downloading(percent)
-                                    prior = percent
-                                }
-                            }
-                            if (total != update.asset.size || digest.digest().hex() != update.sha256)
-                                throw UpdateError("安装包完整性校验失败，未启动安装。")
-                        }
-                    }
+                try {
+                    downloadTo(update.asset.browser_download_url, update, part, active)
+                } catch (e: IOException) {
+                    active.ensureActive()
+                    // Integrity/size or metered-network errors must not be retried on another route.
+                    if (e is UpdateError) throw e
+                    val alternate = releaseAssetApiUrl(update.asset) ?: throw e
+                    _state.value = UpdateState.Downloading(0)
+                    downloadTo(alternate, update, part, active, apiAsset = true)
                 }
                 active.ensureActive()
                 // PackageManager expects a real APK path; this file remains private until explicitly shared.
@@ -193,13 +203,69 @@ internal class AppUpdates(context: Context) {
                 UpdateState.Offer(update, "已取消下载。")
             } catch (e: UpdateError) {
                 UpdateState.Offer(update, e.message)
-            } catch (_: Exception) {
-                UpdateState.Offer(update, "下载未完成。请检查网络或可用空间后重试。")
+            } catch (e: Exception) {
+                val message = when {
+                    !currentCoroutineContext().isActive -> "已取消下载。"
+                    e is UnknownHostException -> "下载更新：无法解析 GitHub 下载域名。"
+                    e is SocketTimeoutException -> "下载更新：连接 GitHub 超时，请重试或打开发布页。"
+                    e is IOException && e.message?.contains("HTTP ") == true -> e.message
+                    else -> "下载未完成。请检查网络或可用空间后重试。"
+                }
+                UpdateState.Offer(update, message)
             } finally {
                 downloadCall = null
                 part.delete()
             }
             _state.value = result
+        }
+    }
+
+    private fun downloadTo(
+        url: String, update: OfferedUpdate, part: File, active: kotlin.coroutines.CoroutineContext,
+        apiAsset: Boolean = false
+    ) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val call = client.newCall(Request.Builder().url(url).header("Accept-Encoding", "identity").apply {
+            if (apiAsset) {
+                header("Accept", "application/octet-stream")
+                header("X-GitHub-Api-Version", "2022-11-28")
+            }
+        }.build())
+        downloadCall = call
+        active.ensureActive()
+        call.execute().use { response ->
+            if (!response.isSuccessful)
+                throw IOException("下载安装包失败（HTTP ${response.code}）。")
+            if (apiAsset && response.request.url.host == "api.github.com" &&
+                response.header("Content-Type").orEmpty().startsWith("application/json", ignoreCase = true))
+                throw IOException("GitHub 未返回可下载的安装包。")
+            val body = response.body ?: throw IOException("Empty APK")
+            if (body.contentLength() >= 0 && body.contentLength() != update.asset.size)
+                throw UpdateError("安装包大小不匹配。")
+            body.byteStream().use { input ->
+                FileOutputStream(part).use { out ->
+                    val buffer = ByteArray(256 * 1024)
+                    var total = 0L
+                    var prior = -1
+                    while (true) {
+                        active.ensureActive()
+                        requireUnmetered()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > update.asset.size) throw UpdateError("安装包大小不匹配。")
+                        digest.update(buffer, 0, count)
+                        out.write(buffer, 0, count)
+                        val percent = (total * 100 / update.asset.size).toInt().coerceAtMost(99)
+                        if (percent != prior) {
+                            _state.value = UpdateState.Downloading(percent)
+                            prior = percent
+                        }
+                    }
+                    if (total != update.asset.size || digest.digest().hex() != update.sha256)
+                        throw UpdateError("安装包完整性校验失败，未启动安装。")
+                }
+            }
         }
     }
 
