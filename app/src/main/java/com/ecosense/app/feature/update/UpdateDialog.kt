@@ -1,0 +1,69 @@
+package com.ecosense.app.feature.update
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.ecosense.app.ui.shell.GlassDialog
+import com.ecosense.app.ui.shell.GlassDialogButton
+import com.ecosense.app.ui.theme.EcoSenseTheme
+import com.ecosense.app.ui.theme.EcoSenseTypography
+
+@Composable
+internal fun UpdateDialog(updater: AppUpdates, state: UpdateState, onDismiss: () -> Unit) {
+    val colors = EcoSenseTheme.colors
+    val context = LocalContext.current
+    val close = {
+        when (state) {
+            is UpdateState.Downloading -> Unit
+            is UpdateState.Ready -> { updater.discardDownload(); onDismiss() }
+            else -> { updater.dismiss(); onDismiss() }
+        }
+    }
+    GlassDialog(if (state is UpdateState.Offer) "发现 EcoSense 新版本" else "EcoSense 应用更新", close) {
+        when (state) {
+            is UpdateState.Offer -> {
+                Text("v${state.update.version} · ${(state.update.asset.size + 999_999) / 1_000_000} MB",
+                    color = colors.text, style = EcoSenseTypography.bodyMedium)
+                if (state.update.notes.isNotBlank())
+                    Text(state.update.notes, color = colors.text, style = EcoSenseTypography.bodyMedium)
+                Text(state.message ?: "仅在不计费网络下载，安装时需系统确认。",
+                    color = colors.muted, style = EcoSenseTypography.labelXs)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassDialogButton("稍后", close)
+                    GlassDialogButton("下载更新", updater::startDownload, primary = true,
+                        modifier = Modifier.testTag("app_update_download"))
+                }
+            }
+            is UpdateState.Downloading -> {
+                Text("正在下载：${state.progress}%", color = colors.text, style = EcoSenseTypography.bodyMedium)
+                LinearProgressIndicator(progress = { state.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                GlassDialogButton("取消下载", updater::cancelDownload)
+            }
+            is UpdateState.Ready -> {
+                Text(state.message ?: "已校验 v${state.update.version}，请在 Android 安装器确认更新。",
+                    color = colors.text, style = EcoSenseTypography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassDialogButton("取消", close)
+                    GlassDialogButton("安装更新", { updater.install(context) }, primary = true,
+                        modifier = Modifier.testTag("app_update_install"))
+                }
+            }
+            UpdateState.Checking -> {
+                Text("正在检查正式版本…", color = colors.muted)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            is UpdateState.Message -> {
+                Text(state.text, color = colors.text, style = EcoSenseTypography.bodyMedium)
+                GlassDialogButton("知道了", close)
+            }
+            UpdateState.Idle -> GlassDialogButton("返回", close)
+        }
+    }
+}

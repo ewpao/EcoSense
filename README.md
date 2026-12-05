@@ -191,3 +191,15 @@ app/src/main/java/com/ecosense/app/
 ## 许可证
 
 EcoSense 自有源码和文档采用 [MIT 许可证](LICENSE)。随应用分发的模型、推理库和字体按各自的许可证分发，许可文本随安装包附带。
+
+## 正式版应用内更新（v0.5.3 起）
+
+同签名手动覆盖到 v0.5.3 后，可在「系统设置 → 检查更新」手动检查。每次进 App 后台检查最多每天一次，不会在测量进行中弹窗。App 只读公开 GitHub 正式 Release，不读取 Actions 产物或预发布版本。只有用户确认才会在不计费网络下载，安装前核对校验和、包名、版本和发布证书，再交给 Android 安装器确认。预览版不参与正式版自动更新。
+
+发布下一版时，用原发布证书签名，命名为 `EcoSense-vX.Y.Z.apk`。用 Android SDK Build Tools 的 `aapt` 和 `apksigner` 验签并生成清单：
+
+```bash
+python tools/write-update-manifest.py EcoSense-v0.5.4.apk --previous-apk EcoSense-v0.5.3.apk
+```
+
+把 APK 和同目录的 `update.json` 一起上传到对应的正式 tag Release。签名或包名不一致、构建号未增加、缺少清单、或清单未匹配时，不应提供 App 内更新。不要把调试或未签名 APK 作为正式资产发布。

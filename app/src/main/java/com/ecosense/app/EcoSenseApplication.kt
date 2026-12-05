@@ -24,6 +24,7 @@ import com.ecosense.app.feature.advisor.RepositoryAiExperimentSource
 import com.ecosense.app.feature.advisor.PocketEngine
 import com.ecosense.app.feature.advisor.ReferenceLibrary
 import com.ecosense.app.feature.monitor.MonitorViewModel
+import com.ecosense.app.feature.update.AppUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +43,7 @@ interface AppContainer {
 class DefaultAppContainer(context: Context) : AppContainer {
     private val appContext = context.applicationContext
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val appUpdates by lazy { AppUpdates(appContext) }
     internal val pocketEngine by lazy { PocketEngine(appContext) }
     private val referenceLibrary by lazy { ReferenceLibrary.fromAssets(appContext) }
 

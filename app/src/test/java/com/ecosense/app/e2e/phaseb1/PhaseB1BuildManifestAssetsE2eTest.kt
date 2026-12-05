@@ -126,15 +126,19 @@ class PhaseB1BuildManifestAssetsE2eTest {
         assertTrue(xmlContent.contains("reports/"))
 
         val resourceId = provider.metaData.getInt("android.support.FILE_PROVIDER_PATHS")
-        val declaredRoots = mutableMapOf<String, String>()
+        val declaredRoots = mutableMapOf<String, Pair<String, String>>()
         context.resources.getXml(resourceId).use { parser ->
             while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                 if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.depth == 2) {
-                    declaredRoots[parser.name] = parser.getAttributeValue(null, "path")
+                    declaredRoots[parser.getAttributeValue(null, "name")] = parser.name to parser.getAttributeValue(null, "path")
                 }
             }
         }
-        assertEquals(mapOf("cache-path" to "exports/", "files-path" to "reports/"), declaredRoots)
+        assertEquals(mapOf(
+            "shared_exports" to ("cache-path" to "exports/"),
+            "app_updates" to ("cache-path" to "app-updates/"),
+            "saved_reports" to ("files-path" to "reports/")
+        ), declaredRoots)
         // Canonical paths and URI reads use Android's filesystem in ExportSharingAndroidTest.
     }
 }

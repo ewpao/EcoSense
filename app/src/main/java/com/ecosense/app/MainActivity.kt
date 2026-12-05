@@ -85,6 +85,9 @@ import com.ecosense.app.ui.shell.EcoSenseShell
 import com.ecosense.app.ui.shell.ManagedLocationItem
 import com.ecosense.app.ui.shell.EcoSenseTab
 import com.ecosense.app.ui.shell.FEEDBACK_EMAIL
+import com.ecosense.app.feature.update.AppUpdates
+import com.ecosense.app.feature.update.UpdateDialog
+import com.ecosense.app.feature.update.UpdateState
 import com.ecosense.app.ui.shell.SystemSettingsDialog
 import com.ecosense.app.ui.theme.EcoSenseTheme
 
@@ -151,8 +154,9 @@ class MainActivity : ComponentActivity() {
             }
 
             EcoSenseTheme(darkTheme = uiState.isDarkTheme) {
+                val container = (application as EcoSenseApplication).container as? DefaultAppContainer
                 EcoSenseRoute(viewModel, advisorViewModel, noiseLabViewModel, simulationLabViewModel,
-                    ((application as EcoSenseApplication).container as? DefaultAppContainer)?.pocketEngine)
+                    container?.pocketEngine, container?.appUpdates)
             }
         }
     }
@@ -164,7 +168,8 @@ internal fun EcoSenseRoute(
     advisor: AiAdvisorViewModel,
     noiseLab: NoiseLabViewModel? = null,
     simulationLab: SimulationLabViewModel? = null,
-    localEngine: PocketEngine? = null
+    localEngine: PocketEngine? = null,
+    updater: AppUpdates? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val records by viewModel.records.collectAsStateWithLifecycle()
@@ -175,6 +180,9 @@ internal fun EcoSenseRoute(
     val context = LocalContext.current
     var systemSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var aiConnectionOpen by rememberSaveable { mutableStateOf(false) }
+    var manualUpdateOpen by rememberSaveable { mutableStateOf(false) }
+    val updateState = updater?.state?.collectAsStateWithLifecycle()?.value ?: UpdateState.Idle
+    LaunchedEffect(updater) { updater?.check(manual = false) }
     var localModelsOpen by rememberSaveable { mutableStateOf(false) }
     val localModels = localEngine?.models?.state?.collectAsStateWithLifecycle()?.value
     val openLocalModels = localEngine?.let { { localModelsOpen = true } }
@@ -324,6 +332,13 @@ internal fun EcoSenseRoute(
         if (analysisExport != null && reportTitle == null) analysisExport = null
     }
 
+    val anotherModal = uiState.showManualInputSheet || uiState.showCalibrationSheet ||
+        systemSettingsOpen || exportOpen || analysisExport != null || governanceOpen || batchDeleteOpen ||
+        aiConnectionOpen || localModelsOpen || aiRecordPicker || aiPreview != null || excelReview != null ||
+        conversationsOpen || libraryOpen || comparePicker != null || noisePicker != null || experimentPlanPicker != null
+    val showUpdate = updater?.enabled == true && (manualUpdateOpen || (
+        !anotherModal && !uiState.isMonitoring && (updateState is UpdateState.Offer ||
+            updateState is UpdateState.Downloading || updateState is UpdateState.Ready)))
     EcoSenseShell(
         activeTab = uiState.activeTab,
         isDarkTheme = uiState.isDarkTheme,
@@ -410,10 +425,7 @@ internal fun EcoSenseRoute(
         onToggleTheme = viewModel::toggleTheme,
         onShowToast = viewModel::showToast,
         onDismissToast = viewModel::dismissToast,
-        isExternalModalOpen = uiState.showManualInputSheet || uiState.showCalibrationSheet ||
-            systemSettingsOpen || exportOpen || analysisExport != null || governanceOpen || batchDeleteOpen || aiConnectionOpen || localModelsOpen ||
-            aiRecordPicker || aiPreview != null || excelReview != null || conversationsOpen || libraryOpen ||
-            comparePicker != null || noisePicker != null || experimentPlanPicker != null,
+        isExternalModalOpen = anotherModal || showUpdate,
         isExternalActionInFlight = uiState.isSubmittingManual || uiState.isSavingCalibration,
         modalSheetsContent = {
             comparePicker?.let { RecordComparisonPicker(it) { comparePicker = null } }
@@ -444,6 +456,13 @@ internal fun EcoSenseRoute(
                     }
                 )
             }
+            if (showUpdate && updater != null) {
+                UpdateDialog(updater, updateState) {
+                    val wasManual = manualUpdateOpen
+                    manualUpdateOpen = false
+                    if (wasManual) systemSettingsOpen = true
+                }
+            }
             if (systemSettingsOpen) {
                 SystemSettingsDialog(
                     aiOnDevice = aiState.onDevice,
@@ -454,6 +473,11 @@ internal fun EcoSenseRoute(
                         else -> "当前使用端侧 AI"
                     } else null,
                     onDismiss = { systemSettingsOpen = false },
+                    onCheckUpdate = if (updater?.enabled == true) ({
+                        systemSettingsOpen = false
+                        manualUpdateOpen = true
+                        updater.check(manual = true)
+                    }) else null,
                     onOpenAiConnection = {
                         systemSettingsOpen = false
                         aiConnectionOpen = true
