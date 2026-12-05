@@ -103,13 +103,17 @@ class MonitorViewModelTest {
         )
         audioFactory = FakeAudioCaptureFactory()
         noiseProvider = NoiseSensorProvider(audioFactory, ioDispatcher = Dispatchers.IO)
+        viewModel = newViewModel()
+    }
+
+    private fun newViewModel(): MonitorViewModel {
         val registry = SensorProviderRegistry(
             noiseProvider = noiseProvider,
             lightProvider = LightSensorProvider(context),
             vibrationProvider = VibrationSensorProvider(context),
             temperatureProvider = TemperatureSensorProvider(context)
         )
-        viewModel = MonitorViewModel(
+        return MonitorViewModel(
             monitoringRepository = repo,
             settingsDataStore = dataStore,
             sensorRegistry = registry,
@@ -171,6 +175,8 @@ class MonitorViewModelTest {
 
     @Test
     fun upgradedDatabase_usesActualReadingsWhileKeepingLegacySimulationRecords() = runBlocking {
+        // Make the legacy data exist before the startup observers read the fixture.
+        closeAndJoin(viewModel)
         db.insertLegacyTeachingLocations()
         dataStore.setActiveSiteId("lab-3f")
         val legacy = Measurement(
@@ -182,6 +188,7 @@ class MonitorViewModelTest {
         repo.saveMeasurement(legacy.copy(
             id = "manual-reading", value = 41.0, timestamp = 2_000_000L, source = DataSource.MANUAL
         ))
+        viewModel = newViewModel()
         val state = withTimeout(5000L) {
             viewModel.uiState.first { it.isReady && it.activeSource == DataSource.MANUAL }
         }
