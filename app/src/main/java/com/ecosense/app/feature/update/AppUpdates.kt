@@ -37,7 +37,11 @@ import okhttp3.Request
 internal sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
-    data class Offer(val update: OfferedUpdate, val message: String? = null) : UpdateState
+    data class Offer(
+        val update: OfferedUpdate,
+        val message: String? = null,
+        val confirmMetered: Boolean = false
+    ) : UpdateState
     data class Downloading(val progress: Int) : UpdateState
     data class Ready(val update: OfferedUpdate, val file: File, val message: String? = null) : UpdateState
     data class Message(val text: String, val showReleaseLink: Boolean = false) : UpdateState
@@ -166,29 +170,42 @@ internal class AppUpdates(context: Context) {
         }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun startDownload() {
+    fun startDownload(confirmedMetered: Boolean = false) {
         if (!enabled) return
         val offer = _state.value as? UpdateState.Offer ?: return
+        // Consent applies only to the current offer and this attempted transfer.
+        val allowMetered = confirmedMetered && offer.confirmMetered
+        when (downloadNetworkDecision(allowMetered)) {
+            UpdateDownloadDecision.OFFLINE -> {
+                _state.value = UpdateState.Offer(offer.update, "当前没有可用的网络，请连接后重试。")
+                return
+            }
+            UpdateDownloadDecision.CONFIRM_METERED -> {
+                _state.value = offer.copy(confirmMetered = true)
+                return
+            }
+            UpdateDownloadDecision.PROCEED -> Unit
+        }
         _state.value = UpdateState.Downloading(0)
         transfer = scope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
             val update = offer.update
             val dir = File(app.cacheDir, "app-updates")
             val part = File(dir, "download.part")
             val result = try {
-                requireUnmetered()
+                requireDownloadNetwork(allowMetered)
                 if (!dir.isDirectory && !dir.mkdirs()) throw UpdateError("无法创建下载目录。")
                 if (dir.usableSpace < update.asset.size + 16 * 1024 * 1024L) throw UpdateError("手机存储空间不足。")
                 val apk = File(dir, update.asset.name)
                 val active = currentCoroutineContext()
                 try {
-                    downloadTo(update.asset.browser_download_url, update, part, active)
+                    downloadTo(update.asset.browser_download_url, update, part, active, allowMetered)
                 } catch (e: IOException) {
                     active.ensureActive()
                     // Integrity/size or metered-network errors must not be retried on another route.
                     if (e is UpdateError) throw e
                     val alternate = releaseAssetApiUrl(update.asset) ?: throw e
                     _state.value = UpdateState.Downloading(0)
-                    downloadTo(alternate, update, part, active, apiAsset = true)
+                    downloadTo(alternate, update, part, active, allowMetered, apiAsset = true)
                 }
                 active.ensureActive()
                 // PackageManager expects a real APK path; this file remains private until explicitly shared.
@@ -201,6 +218,8 @@ internal class AppUpdates(context: Context) {
                 UpdateState.Ready(update, apk)
             } catch (_: CancellationException) {
                 UpdateState.Offer(update, "已取消下载。")
+            } catch (_: MeteredConfirmationRequired) {
+                UpdateState.Offer(update, "网络已切换到计费网络。确认后可重新下载。", confirmMetered = true)
             } catch (e: UpdateError) {
                 UpdateState.Offer(update, e.message)
             } catch (e: Exception) {
@@ -222,8 +241,9 @@ internal class AppUpdates(context: Context) {
 
     private fun downloadTo(
         url: String, update: OfferedUpdate, part: File, active: kotlin.coroutines.CoroutineContext,
-        apiAsset: Boolean = false
+        allowMetered: Boolean, apiAsset: Boolean = false
     ) {
+        requireDownloadNetwork(allowMetered)
         val digest = MessageDigest.getInstance("SHA-256")
         val call = client.newCall(Request.Builder().url(url).header("Accept-Encoding", "identity").apply {
             if (apiAsset) {
@@ -249,7 +269,7 @@ internal class AppUpdates(context: Context) {
                     var prior = -1
                     while (true) {
                         active.ensureActive()
-                        requireUnmetered()
+                        requireDownloadNetwork(allowMetered)
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
@@ -323,14 +343,25 @@ internal class AppUpdates(context: Context) {
         return values.orEmpty().map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).hex() }.toSet()
     }
 
-    private fun requireUnmetered() {
-        val cm = app.getSystemService(ConnectivityManager::class.java) ?: throw UpdateError("无法检查网络状态。")
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
-            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
-            throw UpdateError("请连接 Wi-Fi 或其他不计费网络，再下载更新。")
+    private fun downloadNetworkDecision(allowMetered: Boolean): UpdateDownloadDecision {
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        return decideUpdateDownload(
+            hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
+            unmetered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true,
+            allowMetered = allowMetered
+        )
+    }
+
+    private fun requireDownloadNetwork(allowMetered: Boolean) {
+        when (downloadNetworkDecision(allowMetered)) {
+            UpdateDownloadDecision.OFFLINE -> throw UpdateError("当前没有可用的网络，请连接后重试。")
+            UpdateDownloadDecision.CONFIRM_METERED -> throw MeteredConfirmationRequired()
+            UpdateDownloadDecision.PROCEED -> Unit
+        }
     }
 }
 
-private class UpdateError(message: String) : IOException(message)
+private open class UpdateError(message: String) : IOException(message)
+private class MeteredConfirmationRequired : UpdateError("请确认使用计费网络。")
 private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }

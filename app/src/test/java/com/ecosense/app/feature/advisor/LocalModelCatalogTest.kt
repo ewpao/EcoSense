@@ -31,6 +31,13 @@ class LocalModelCatalogTest {
         assertTrue(gemma.endsWith("<|turn>model\n<|channel>thought\n<channel|>"))
     }
 
+    @Test fun meteredConsentRequiresAnExplicitConfirmationForTheCurrentModel() {
+        assertFalse(modelMeteredConsent("pocket", "pocket", false))
+        assertFalse(modelMeteredConsent("pocket", "minicpm5-1b", true))
+        assertFalse(modelMeteredConsent("pocket", null, true))
+        assertTrue(modelMeteredConsent("pocket", "pocket", true))
+    }
+
     @Test fun streamingFileVerificationChecksSizeAndSha256() {
         val good = "abc".encodeToByteArray()
         val sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

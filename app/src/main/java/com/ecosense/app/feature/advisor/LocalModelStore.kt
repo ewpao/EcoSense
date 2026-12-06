@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import com.ecosense.app.feature.update.UpdateDownloadDecision
+import com.ecosense.app.feature.update.decideUpdateDownload
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -34,7 +36,8 @@ internal data class LocalModelState(
     val selected: String?,
     val transfer: String? = null,
     val progress: Int = 0,
-    val message: String? = null
+    val message: String? = null,
+    val meteredModel: String? = null
 )
 
 internal class LocalModelStore(context: Context) {
@@ -72,7 +75,27 @@ internal class LocalModelStore(context: Context) {
 
     fun message(text: String?) { _state.update { it.copy(message = text) } }
 
-    fun download(model: LocalModel) = start(model) { installFromNetwork(model) }
+    fun download(model: LocalModel, confirmedMetered: Boolean = false) = synchronized(transferLock) {
+        val current = state.value
+        if (current.transfer != null || model.id in current.installed) return@synchronized
+        // Consent applies only to this model and this download attempt.
+        val allowMetered = modelMeteredConsent(model.id, current.meteredModel, confirmedMetered)
+        when (networkDecision(allowMetered)) {
+            UpdateDownloadDecision.OFFLINE -> _state.update {
+                it.copy(meteredModel = null, message = offlineMessage)
+            }
+            UpdateDownloadDecision.CONFIRM_METERED -> _state.update {
+                it.copy(meteredModel = model.id, message = null)
+            }
+            UpdateDownloadDecision.PROCEED -> start(model, networkDownload = true, allowMetered = allowMetered) {
+                installFromNetwork(model, allowMetered)
+            }
+        }
+    }
+
+    fun dismissMeteredConfirmation() = synchronized(transferLock) {
+        _state.update { it.copy(meteredModel = null) }
+    }
 
     fun import(model: LocalModel, uri: Uri) = start(model) {
         val input = app.contentResolver.openInputStream(uri) ?: throw IOException("unreadable document")
@@ -85,42 +108,72 @@ internal class LocalModelStore(context: Context) {
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private fun start(model: LocalModel, transfer: suspend () -> Unit) = synchronized(transferLock) {
+    private fun start(
+        model: LocalModel,
+        networkDownload: Boolean = false,
+        allowMetered: Boolean = false,
+        transfer: suspend () -> Unit
+    ) = synchronized(transferLock) {
         if (state.value.transfer != null || model.id in state.value.installed) return@synchronized
-        _state.update { it.copy(transfer = model.id, progress = 0, message = null) }
+        _state.update { it.copy(transfer = model.id, progress = 0, message = null, meteredModel = null) }
         job = scope.launch(start = CoroutineStart.ATOMIC) {
             var result = "已取消传输。"
+            var confirmMetered = false
             try {
+                currentCoroutineContext().ensureActive()
                 transfer()
                 result = "${model.name} 已就绪，点「使用」切换。"
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: ModelMeteredConfirmationRequired) {
+                confirmMetered = true
+                result = switchedMessage
             } catch (e: TransferError) {
                 result = e.label
             } catch (_: IOException) {
-                result = if (currentCoroutineContext().isActive) {
-                    "传输失败。请检查网络或文件后重试；原模型不受影响。"
-                } else "已取消传输。"
+                if (currentCoroutineContext().isActive) {
+                    val decision = if (networkDownload) networkDecision(allowMetered) else null
+                    confirmMetered = decision == UpdateDownloadDecision.CONFIRM_METERED
+                    result = when (decision) {
+                        UpdateDownloadDecision.CONFIRM_METERED -> switchedMessage
+                        UpdateDownloadDecision.OFFLINE -> offlineMessage
+                        else -> "传输失败。请检查网络或文件后重试；原模型不受影响。"
+                    }
+                }
             } catch (_: SecurityException) {
                 result = "无法读取该文件，请用系统文件选择器重新选择。"
             } finally {
                 synchronized(transferLock) {
                     activeCall = null
-                    _state.update { it.copy(transfer = null, installed = installedIds(), message = result) }
+                    val cancelled = job?.isCancelled == true
+                    _state.update { it.copy(transfer = null, installed = installedIds(),
+                        message = if (cancelled) "已取消传输。" else result,
+                        meteredModel = model.id.takeIf { confirmMetered && !cancelled }) }
                 }
             }
         }
     }
 
-    private fun isUnmetered(): Boolean {
-        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return false
-        val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    private fun networkDecision(allowMetered: Boolean): UpdateDownloadDecision {
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        val caps = manager?.activeNetwork?.let { manager.getNetworkCapabilities(it) }
+        return decideUpdateDownload(
+            hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
+            unmetered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true,
+            allowMetered = allowMetered
+        )
     }
 
-    private suspend fun installFromNetwork(model: LocalModel) {
-        if (!isUnmetered()) throw TransferError("请连接 Wi-Fi 或不计费网络，再下载模型。")
+    private fun requireDownloadNetwork(allowMetered: Boolean) {
+        when (networkDecision(allowMetered)) {
+            UpdateDownloadDecision.OFFLINE -> throw TransferError(offlineMessage)
+            UpdateDownloadDecision.CONFIRM_METERED -> throw ModelMeteredConfirmationRequired()
+            UpdateDownloadDecision.PROCEED -> Unit
+        }
+    }
+
+    private suspend fun installFromNetwork(model: LocalModel, allowMetered: Boolean) {
+        requireDownloadNetwork(allowMetered)
         val coroutine = currentCoroutineContext()
         val call = client.newCall(Request.Builder().url(model.downloadUrl)
             .header("Accept-Encoding", "identity").build())
@@ -132,9 +185,7 @@ internal class LocalModelStore(context: Context) {
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val body = response.body ?: throw IOException("missing body")
             if (body.contentLength() >= 0 && body.contentLength() != model.bytes) throw badFile()
-            install(model, body.byteStream(), guard = {
-                if (!isUnmetered()) throw TransferError("网络已切换为计费网络。请重新连接 Wi-Fi 后重试。")
-            })
+            install(model, body.byteStream(), guard = { requireDownloadNetwork(allowMetered) })
         }
     }
 
@@ -157,6 +208,7 @@ internal class LocalModelStore(context: Context) {
                 output.fd.sync()
             }
             coroutine.ensureActive()
+            guard()
             Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING)
         } finally {
@@ -165,6 +217,12 @@ internal class LocalModelStore(context: Context) {
     }
 }
 
+internal fun modelMeteredConsent(modelId: String, pendingModelId: String?, confirmed: Boolean): Boolean =
+    confirmed && pendingModelId == modelId
+
+private const val offlineMessage = "当前没有可用的网络，请连接后重试。"
+private const val switchedMessage = "网络已切换为计费网络，确认后将从头下载。"
+private class ModelMeteredConfirmationRequired : IOException()
 private class TransferError(val label: String) : IOException(label)
 private fun badFile() = TransferError("文件大小或 SHA-256 不符。请选择目录中对应的 GGUF 版本。")
 
