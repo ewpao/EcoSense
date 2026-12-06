@@ -6,13 +6,13 @@ EcoSense 是面向《物理性污染控制》课程实践的 Android 应用。�
 
 ## 下载和安装
 
-打开 [最新正式发布页](https://github.com/ewpao/EcoSense/releases/latest)，在 **Assets** 中下载 `EcoSense-v0.5.6.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
+打开 [最新正式发布页](https://github.com/ewpao/EcoSense/releases/latest)，在 **Assets** 中下载 `EcoSense-v0.5.7.apk`，再在手机上打开安装。历史版本见 [GitHub Releases](https://github.com/ewpao/EcoSense/releases)。
 
 | 安装项目 | 要求 |
 | --- | --- |
 | Android 版本 | 64 位 Android 8.0（API 26）或更高，支持 `arm64-v8a` 和 `x86_64` |
 | 应用包名 | `com.ecosense.app` |
-| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.6`，构建号 `30` |
+| 安装包 | 沿用公开版本签名的 APK，版本号 `0.5.7`，构建号 `31` |
 | 覆盖安装 | 已安装相同签名的旧内测包时可以直接升级，旧记录会自动迁移 |
 
 v0.5.2 安装包包括旧版模型。v0.5.3 改为按需安装模型，不随 APK 附带权重。
@@ -126,7 +126,7 @@ v0.5.2 安装包包括旧版模型。v0.5.3 改为按需安装模型，不随 AP
 
 离线问询可以直接查内置标准限值、换算单位和对比已选记录。计算会展示公式和代入过程，缺少条件时可以下一条补上。比如发送「60 和 70 dB(A) 各持续 10 秒」，再问「第二段改成 20 秒」，可沿用同一题的数据重算。记录和实验分别引用 `R1`、`E1` 等编号。实验解读卡会显示基线、预测和变化量，点「参数与适用条件」可查看详情。
 
-v0.5.3 的模型目录包含 MiniCPM5 1B / 2B、Qwen3.5 2B / 4B、Gemma 4 E2B 和旧 MNN-Pocket-0.3B。每个模型都固定量化文件、发布版本和 SHA-256。下载会显示体积与进度，只使用不计费网络，可取消（重新下载从头开始）。下载镜像文件后也可通过「导入文件」选择对应模型的官方版本。首次下载不会自动切换；「使用」先加载新模型，失败时保留原选择。切换到其他模型后可以删除不再使用的权重。当前模型仍在使用时不可删除。
+v0.5.3 的模型目录包含 MiniCPM5 1B / 2B、Qwen3.5 2B / 4B、Gemma 4 E2B 和旧 MNN-Pocket-0.3B。每个模型都固定量化文件、发布版本和 SHA-256。下载会显示体积与进度。移动数据或其他计费网络会先显示体积，征得本次确认才下载；如 Wi-Fi 下载中途切换到计费网络，会停下并再次询问。可随时取消，重新下载从头开始。下载镜像文件后也可通过「导入文件」选择对应模型的官方版本。首次下载不会自动切换；「使用」先加载新模型，失败时保留原选择。切换到其他模型后可以删除不再使用的权重。当前模型仍在使用时不可删除。
 
 同签名覆盖升级可复用 v0.5.2 已经解包到本机的模型；没有解包的，可在目录下载旧模型。测量、统计和常规导出不要求安装模型。高质量档需更多内存，文件大小不等于运行内存。所有离线推理沿用 [llama.cpp b12800](https://github.com/ggml-org/llama.cpp/releases/tag/b12800) Android CPU 组件。模型许可证见各下载源。
 
@@ -199,7 +199,7 @@ EcoSense 自有源码和文档采用 [MIT 许可证](LICENSE)。随应用分发�
 发布下一版时，用原发布证书签名，命名为 `EcoSense-vX.Y.Z.apk`。用 Android SDK Build Tools 的 `aapt` 和 `apksigner` 验签并生成清单：
 
 ```bash
-python tools/write-update-manifest.py EcoSense-v0.5.6.apk --previous-apk EcoSense-v0.5.5.apk
+python tools/write-update-manifest.py EcoSense-v0.5.7.apk --previous-apk EcoSense-v0.5.6.apk
 ```
 
 把 APK 和同目录的 `update.json` 一起上传到对应的正式 tag Release。签名或包名不一致、构建号未增加、缺少清单、或清单未匹配时，不应提供 App 内更新。不要把调试或未签名 APK 作为正式资产发布。

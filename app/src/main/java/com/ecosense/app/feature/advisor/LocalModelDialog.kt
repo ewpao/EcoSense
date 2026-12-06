@@ -33,7 +33,6 @@ internal fun LocalModelDialog(engine: PocketEngine, onDismiss: () -> Unit, canSw
     val colors = EcoSenseTheme.colors
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf<String?>(null) }
-    var downloadTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var importTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -42,23 +41,38 @@ internal fun LocalModelDialog(engine: PocketEngine, onDismiss: () -> Unit, canSw
         if (uri != null && model != null) engine.models.import(model, uri)
     }
     val locked = loading != null || state.transfer != null
-    fun dismiss() { if (loading == null) onDismiss() }
-    val pending = LocalModelCatalog.byId(downloadTarget ?: deleteTarget)
-    if (pending != null) {
-        val isDownload = downloadTarget != null
-        val cancel = { downloadTarget = null; deleteTarget = null }
-        GlassDialog(if (isDownload) "下载端侧模型" else "删除模型文件", cancel) {
-            Text(if (isDownload) {
-                "${pending.name} · ${pending.sizeLabel}。仅在不计费网络下载，不会上传监测记录。"
-            } else {
-                "删除 ${pending.name} 后可重新下载。测量记录和对话不会被删除。"
-            }, color = colors.text, style = EcoSenseTypography.bodyMedium)
+    fun dismiss() {
+        if (loading == null) {
+            engine.models.dismissMeteredConfirmation()
+            onDismiss()
+        }
+    }
+    val metered = LocalModelCatalog.byId(state.meteredModel)
+    if (metered != null) {
+        GlassDialog("使用流量下载？", engine.models::dismissMeteredConfirmation) {
+            Text("${metered.name} · ${metered.sizeLabel}。当前是移动数据或其他计费网络，仅本次允许使用流量。",
+                color = colors.text, style = EcoSenseTypography.bodyMedium,
+                modifier = Modifier.testTag("local_model_metered_prompt"))
+            state.message?.let { Text(it, color = colors.muted, style = EcoSenseTypography.labelXs) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassDialogButton("取消", engine.models::dismissMeteredConfirmation)
+                GlassDialogButton("使用流量下载", { engine.models.download(metered, confirmedMetered = true) },
+                    primary = true, modifier = Modifier.testTag("local_model_confirm_metered"))
+            }
+        }
+        return
+    }
+    val pendingDelete = LocalModelCatalog.byId(deleteTarget)
+    if (pendingDelete != null) {
+        val cancel = { deleteTarget = null }
+        GlassDialog("删除模型文件", cancel) {
+            Text("删除 ${pendingDelete.name} 后可重新下载。测量记录和对话不会被删除。",
+                color = colors.text, style = EcoSenseTypography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassDialogButton("取消", cancel)
-                GlassDialogButton(if (isDownload) "开始下载" else "删除", {
+                GlassDialogButton("删除", {
                     cancel()
-                    if (isDownload) engine.models.download(pending)
-                    else scope.launch { engine.remove(pending) }
+                    scope.launch { engine.remove(pendingDelete) }
                 }, primary = true)
             }
         }
@@ -101,7 +115,7 @@ internal fun LocalModelDialog(engine: PocketEngine, onDismiss: () -> Unit, canSw
                                 }) { Text(if (loading == model.id) "加载中" else "使用") }
                             TextButton(onClick = { deleteTarget = model.id }, enabled = !locked && canSwitch) { Text("删除") }
                         } else {
-                            TextButton(onClick = { downloadTarget = model.id }, enabled = !locked,
+                            TextButton(onClick = { engine.models.download(model) }, enabled = !locked,
                                 modifier = Modifier.testTag("local_model_download_${model.id}")) { Text("下载") }
                             TextButton(onClick = {
                                 importTarget = model.id
