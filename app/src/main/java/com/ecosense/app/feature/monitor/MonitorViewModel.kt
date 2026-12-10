@@ -351,6 +351,17 @@ class MonitorViewModel(
         }
     }
 
+    fun setLightZone(pointId: String, code: String) {
+        if (liveStateFlow.value.isActive) {
+            showToast("请先结束本次采集")
+            return
+        }
+        if (code !in LIGHT_ZONE_LABELS) return
+        manageLocations("保存光环境分区失败，请重试") {
+            check(withContext(ioDispatcher) { monitoringRepository.setLightZone(pointId, code) })
+        }
+    }
+
     fun addRecordAt(pointId: String) {
         selectPoint(pointId)
         selectTab(EcoSenseTab.MONITOR)
@@ -621,18 +632,16 @@ class MonitorViewModel(
         }
     }
 
-    fun saveLocation(pointId: String?, name: String, noiseZone: String, lightZone: String? = null, onSaved: () -> Unit) =
-        saveLocationInternal(pointId, name, noiseZone, lightZone, null, onSaved)
+    fun saveLocation(pointId: String?, name: String, onSaved: () -> Unit) =
+        saveLocationInternal(pointId, name, null, onSaved)
 
     internal fun placeCampusLocation(pointId: String?, name: String, coordinate: CampusCoordinate, onSaved: () -> Unit) {
         if (!coordinate.isInViewport()) return
-        val existing = _uiState.value.points.firstOrNull { it.id == pointId }
-        saveLocationInternal(pointId, name, existing?.noiseZoneCode.orEmpty(), existing?.lightZoneCode, coordinate, onSaved)
+        saveLocationInternal(pointId, name, coordinate, onSaved)
     }
 
     private fun saveLocationInternal(
-        pointId: String?, name: String, noiseZone: String, lightZone: String?,
-        coordinate: CampusCoordinate?, onSaved: () -> Unit
+        pointId: String?, name: String, coordinate: CampusCoordinate?, onSaved: () -> Unit
     ) {
         val trimmedName = name.trim()
         val points = _uiState.value.points
@@ -649,30 +658,27 @@ class MonitorViewModel(
             showToast("已有同名地点")
             return
         }
-        if (noiseZone.isNotEmpty() && noiseZone !in NOISE_ZONE_CODES) return
-        if (lightZone != null && lightZone !in LIGHT_ZONE_LABELS) return
-
-        val point = existing?.copy(
-            name = trimmedName, noiseZoneCode = noiseZone,
-            lightZoneCode = lightZone ?: existing.lightZoneCode,
-            mapX = coordinate?.longitude ?: existing.mapX,
-            mapY = coordinate?.latitude ?: existing.mapY
-        ) ?: MonitoringPoint(
-            id = UUID.randomUUID().toString(),
-            name = trimmedName,
-            zoneCategory = "",
-            noiseZoneCode = noiseZone,
-            lightZoneCode = lightZone.orEmpty(),
-            vibZoneCode = "",
-            mapX = coordinate?.longitude ?: 0.0,
-            mapY = coordinate?.latitude ?: 0.0,
-            createdAt = clockMs()
-        )
         manageLocations("保存地点失败，请重试") {
-            withContext(ioDispatcher) { monitoringRepository.upsertPoint(point) }
-            if (existing == null && (_uiState.value.activePoint == null || coordinate != null)) {
-                finishActiveMonitoring()
-                settingsDataStore.setActiveSiteId(point.id)
+            if (existing != null) {
+                val updated = withContext(ioDispatcher) {
+                    if (coordinate == null) monitoringRepository.renamePoint(existing.id, trimmedName)
+                    else monitoringRepository.updatePointPlacement(
+                        existing.id, trimmedName, coordinate.longitude, coordinate.latitude
+                    )
+                }
+                check(updated)
+            } else {
+                val point = MonitoringPoint(
+                    id = UUID.randomUUID().toString(), name = trimmedName, zoneCategory = "",
+                    noiseZoneCode = "", lightZoneCode = "", vibZoneCode = "",
+                    mapX = coordinate?.longitude ?: 0.0, mapY = coordinate?.latitude ?: 0.0,
+                    createdAt = clockMs()
+                )
+                withContext(ioDispatcher) { monitoringRepository.upsertPoint(point) }
+                if (_uiState.value.activePoint == null || coordinate != null) {
+                    finishActiveMonitoring()
+                    settingsDataStore.setActiveSiteId(point.id)
+                }
             }
             showToast("地点已保存")
             onSaved()

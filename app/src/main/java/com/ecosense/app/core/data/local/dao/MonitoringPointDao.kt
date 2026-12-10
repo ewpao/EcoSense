@@ -40,4 +40,13 @@ interface MonitoringPointDao {
 
     @Query("UPDATE monitoring_points SET noiseZoneCode = :code WHERE id = :id")
     suspend fun updateNoiseZone(id: String, code: String): Int
+
+    @Query("UPDATE monitoring_points SET lightZoneCode = :code WHERE id = :id")
+    suspend fun updateLightZone(id: String, code: String): Int
+
+    @Query("UPDATE monitoring_points SET name = :name WHERE id = :id")
+    suspend fun renamePoint(id: String, name: String): Int
+
+    @Query("UPDATE monitoring_points SET name = :name, mapX = :longitude, mapY = :latitude WHERE id = :id")
+    suspend fun updatePointPlacement(id: String, name: String, longitude: Double, latitude: Double): Int
 }

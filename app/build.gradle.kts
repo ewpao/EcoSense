@@ -25,6 +25,7 @@ android {
 
     defaultConfig {
         applicationId = "com.ecosense.app"
+        manifestPlaceholders["ecoApplicationLabel"] = "@string/app_name"
         minSdk = 26
         targetSdk = 35
         versionCode = 31
@@ -41,7 +42,13 @@ android {
 
     buildTypes {
         debug {
-            if (providers.gradleProperty("ecoPreview").orNull == "true") applicationIdSuffix = ".preview"
+            if (providers.gradleProperty("ecoCampusPreview").orNull == "true") {
+                applicationIdSuffix = ".preview.campus"
+                versionNameSuffix = "-campus2"
+                manifestPlaceholders["ecoApplicationLabel"] = "EcoSense 校园地图预览"
+            } else if (providers.gradleProperty("ecoPreview").orNull == "true") {
+                applicationIdSuffix = ".preview"
+            }
         }
         release {
             isMinifyEnabled = false

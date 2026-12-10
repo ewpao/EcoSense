@@ -652,6 +652,7 @@ internal fun EcoSenseRoute(
                 onOpenManualInput = { viewModel.openManualInputSheet() },
                 onOpenCalibration = viewModel::openCalibrationSheet,
                 onSetNoiseZone = viewModel::setNoiseZone,
+                onSetLightZone = viewModel::setLightZone,
                 vibrationWindow = if (uiState.activeFactor == PollutionType.VIBRATION) {
                     viewModel.vibrationWindow.collectAsStateWithLifecycle().value
                 } else null

@@ -27,20 +27,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.ecosense.app.core.model.LIGHT_ZONE_LABELS
 import com.ecosense.app.core.model.NOISE_ZONE_CODES
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
 import com.ecosense.app.ui.theme.EcoSenseTypography
 import com.ecosense.app.ui.theme.flatGlassControl
 
-@OptIn(ExperimentalLayoutApi::class)
+private val noiseZoneLabels = (listOf("") + NOISE_ZONE_CODES).associateWith {
+    if (it.isEmpty()) "未指定" else "$it 类"
+}
+
 @Composable
 internal fun NoiseZoneSelector(
-    code: String,
-    onChoose: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    tag: String = "noise_zone"
+    code: String, onChoose: (String) -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, tag: String = "noise_zone"
+) = EnvironmentZoneSelector("声环境功能区", noiseZoneLabels, code, onChoose, modifier, enabled, tag)
+
+@Composable
+internal fun LightZoneSelector(
+    code: String, onChoose: (String) -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, tag: String = "light_zone"
+) = EnvironmentZoneSelector("光环境分区", LIGHT_ZONE_LABELS, code, onChoose, modifier, enabled, tag)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EnvironmentZoneSelector(
+    title: String, options: Map<String, String>, code: String, onChoose: (String) -> Unit,
+    modifier: Modifier, enabled: Boolean, tag: String
 ) {
     val colors = EcoSenseTheme.colors
     var open by remember { mutableStateOf(false) }
@@ -53,8 +67,8 @@ internal fun NoiseZoneSelector(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("声环境功能区", Modifier.weight(1f), color = colors.muted, style = EcoSenseTypography.labelXs)
-            Text(if (code.isEmpty()) "未指定" else "$code 类", color = colors.text, style = EcoSenseTypography.bodyMedium)
+            Text(title, Modifier.weight(1f), color = colors.muted, style = EcoSenseTypography.labelXs)
+            Text(options[code] ?: "未指定", color = colors.text, style = EcoSenseTypography.bodyMedium)
             Icon(
                 if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                 null, Modifier.size(16.dp), tint = colors.muted
@@ -66,10 +80,10 @@ internal fun NoiseZoneSelector(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                (listOf("") + NOISE_ZONE_CODES).forEach { option ->
+                options.forEach { (option, label) ->
                     val selected = option == code
                     Text(
-                        if (option.isEmpty()) "未指定" else "$option 类",
+                        label,
                         modifier = Modifier.flatGlassControl(selected = selected, cornerRadius = EcoSenseRadii.Pill, onSheet = true)
                             .testTag("${tag}_${option.ifEmpty { "unset" }}")
                             .selectable(selected, role = Role.RadioButton) { open = false; onChoose(option) }

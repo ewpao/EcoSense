@@ -72,6 +72,13 @@ class MonitoringRepository(
     suspend fun setNoiseZone(pointId: String, code: String): Boolean =
         pointDao.updateNoiseZone(pointId, code) == 1
 
+    suspend fun setLightZone(pointId: String, code: String): Boolean = pointDao.updateLightZone(pointId, code) == 1
+
+    suspend fun renamePoint(pointId: String, name: String): Boolean = pointDao.renamePoint(pointId, name) == 1
+
+    suspend fun updatePointPlacement(pointId: String, name: String, longitude: Double, latitude: Double): Boolean =
+        pointDao.updatePointPlacement(pointId, name, longitude, latitude) == 1
+
     suspend fun renameRecord(id: String, title: String): Boolean = sessionDao.rename(id, title) == 1
 
     suspend fun loadRecords(ids: List<String>): List<MonitoringRecord> = database.withTransaction {

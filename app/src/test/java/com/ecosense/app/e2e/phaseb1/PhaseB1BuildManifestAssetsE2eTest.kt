@@ -58,7 +58,7 @@ class PhaseB1BuildManifestAssetsE2eTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appInfo = context.applicationInfo
         assertEquals(BuildConfig.APPLICATION_ID, context.packageName)
-        assertTrue(BuildConfig.APPLICATION_ID in setOf("com.ecosense.app", "com.ecosense.app.preview"))
+        assertTrue(BuildConfig.APPLICATION_ID in setOf("com.ecosense.app", "com.ecosense.app.preview", "com.ecosense.app.preview.campus"))
         assertTrue("Model weights must be downloaded, not bundled",
             context.assets.list("models").orEmpty().none { it.endsWith(".gguf", ignoreCase = true) })
         assertTrue("Expected minSdk >= 26, got ${appInfo.minSdkVersion}", appInfo.minSdkVersion >= 26)

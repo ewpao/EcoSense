@@ -38,6 +38,7 @@ import com.ecosense.app.R
 import com.ecosense.app.core.model.DataSource
 import com.ecosense.app.core.model.EvaluationStatus
 import com.ecosense.app.core.model.PollutionType
+import com.ecosense.app.ui.shell.LightZoneSelector
 import com.ecosense.app.ui.shell.NoiseZoneSelector
 import com.ecosense.app.ui.theme.EcoSenseRadii
 import com.ecosense.app.ui.theme.EcoSenseTheme
@@ -58,6 +59,7 @@ fun MonitorScreen(
     onOpenManualInput: () -> Unit,
     onOpenCalibration: () -> Unit,
     onSetNoiseZone: (String, String) -> Unit,
+    onSetLightZone: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     vibrationWindow: com.ecosense.app.core.physics.VibrationWindow? = null,
     experimentContent: @Composable () -> Unit = {}
@@ -275,13 +277,16 @@ fun MonitorScreen(
                     }
                 }
 
-                if (uiState.activeFactor == PollutionType.NOISE) {
-                    uiState.activePoint?.let { point ->
-                        NoiseZoneSelector(
-                            point.noiseZoneCode, { onSetNoiseZone(point.id, it) },
-                            enabled = !uiState.isMonitoring && !uiState.isManagingLocations,
-                            tag = "monitor_zone"
+                uiState.activePoint?.let { point ->
+                    val enabled = !uiState.isMonitoring && !uiState.isManagingLocations
+                    when (uiState.activeFactor) {
+                        PollutionType.NOISE -> NoiseZoneSelector(
+                            point.noiseZoneCode, { onSetNoiseZone(point.id, it) }, enabled = enabled, tag = "monitor_zone"
                         )
+                        PollutionType.LIGHT -> LightZoneSelector(
+                            point.lightZoneCode, { onSetLightZone(point.id, it) }, enabled = enabled, tag = "monitor_light_zone"
+                        )
+                        else -> Unit
                     }
                 }
                 Text(

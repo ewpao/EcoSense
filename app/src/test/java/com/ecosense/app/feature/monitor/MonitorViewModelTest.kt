@@ -413,8 +413,14 @@ class MonitorViewModelTest {
     @Test
     fun manualInputAndCalibrationSave_persistToRoomAndDataStore() = runBlocking {
         awaitReady()
-        viewModel.saveLocation(null, "手工测量试验地点", "1") {}
-        withTimeout(5000L) { viewModel.uiState.first { it.activePoint != null && !it.isManagingLocations } }
+        viewModel.saveLocation(null, "手工测量试验地点") {}
+        val location = withTimeout(5000L) {
+            viewModel.uiState.first { it.activePoint != null && !it.isManagingLocations }
+        }
+        viewModel.setNoiseZone(requireNotNull(location.activePoint).id, "1")
+        withTimeout(5000L) {
+            viewModel.uiState.first { it.activePoint?.noiseZoneCode == "1" && !it.isManagingLocations }
+        }
 
         viewModel.submitManualMeasurement(
             type = PollutionType.NOISE,
@@ -543,8 +549,14 @@ class MonitorViewModelTest {
     @Test
     fun toggleDayPeriodAndNighttimeHour_updateIdleHeroEvaluationToNighttimeLimits() = runBlocking {
         awaitReady()
-        viewModel.saveLocation(null, "声环境试验地点", "1") {}
-        withTimeout(5000L) { viewModel.uiState.first { it.activePoint != null } }
+        viewModel.saveLocation(null, "声环境试验地点") {}
+        val location = withTimeout(5000L) {
+            viewModel.uiState.first { it.activePoint != null && !it.isManagingLocations }
+        }
+        viewModel.setNoiseZone(requireNotNull(location.activePoint).id, "1")
+        withTimeout(5000L) {
+            viewModel.uiState.first { it.activePoint?.noiseZoneCode == "1" && !it.isManagingLocations }
+        }
         viewModel.submitManualMeasurement(
             type = PollutionType.NOISE,
             rawValueText = "48.2",

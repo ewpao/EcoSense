@@ -435,7 +435,7 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("drawer_panel").assertIsDisplayed()
         composeRule.onNodeWithText("外观").assertDoesNotExist()
         composeRule.onNodeWithText("常用国标参考").assertDoesNotExist()
-        composeRule.onNodeWithTag("drawer_campus_map").assertDoesNotExist()
+        composeRule.onNodeWithTag("drawer_campus_map").assertIsDisplayed()
 
         addLocation("东侧教室")
         waitUntil { viewModel.uiState.value.activePoint?.name == "东侧教室" }
@@ -938,14 +938,27 @@ class EcoSenseShellUiTest {
         composeRule.onNodeWithTag("btn_drawer").performClick()
         composeRule.onNodeWithTag("drawer_add_location").performClick()
         composeRule.onNodeWithTag("location_name_input").performTextInput("固定测试点")
-        composeRule.onNodeWithTag("location_light_zone_picker").performScrollTo().performClick()
-        composeRule.onNodeWithTag("location_light_zone_E3").performScrollTo().performClick()
+        composeRule.onNodeWithTag("location_light_zone_picker").assertDoesNotExist()
         composeRule.onNodeWithTag("location_save").performScrollTo().performClick()
-        waitUntil { viewModel.uiState.value.activePoint?.lightZoneCode == "E3" }
+        waitUntil { viewModel.uiState.value.activePoint?.name == "固定测试点" }
+        val pointId = requireNotNull(viewModel.uiState.value.activePoint).id
+        assertThat(viewModel.uiState.value.activePoint?.lightZoneCode).isEmpty()
         composeRule.onNodeWithTag("drawer_close").performClick()
         composeRule.onNodeWithTag("btn_factor_picker").performClick()
         composeRule.onNodeWithTag("factor_menu_LIGHT").performClick()
         waitUntil { viewModel.uiState.value.activeFactor == PollutionType.LIGHT }
+        composeRule.onNodeWithTag("monitor_light_zone_picker").performScrollTo().performClick()
+        composeRule.onNodeWithTag("monitor_light_zone_unset").assertIsSelected()
+        composeRule.onNodeWithTag("monitor_light_zone_E3").performScrollTo().performClick()
+        waitUntil { viewModel.uiState.value.activePoint?.lightZoneCode == "E3" }
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        composeRule.onNodeWithTag("location_edit_" + pointId).performClick()
+        composeRule.onNodeWithTag("location_light_zone_picker").assertDoesNotExist()
+        composeRule.onNodeWithTag("location_name_input").performTextReplacement("复测固定点")
+        composeRule.onNodeWithTag("location_save").performClick()
+        waitUntil { viewModel.uiState.value.activePoint?.name == "复测固定点" }
+        assertThat(viewModel.uiState.value.activePoint?.lightZoneCode).isEqualTo("E3")
+        composeRule.onNodeWithTag("drawer_close").performClick()
         composeRule.onNodeWithTag("btn_manual_input").performScrollTo().performClick()
         composeRule.onNodeWithTag("manual_value_input").performScrollTo().performTextInput("6")
         composeRule.onNodeWithTag("manual_light_vertical").performScrollTo().performClick()
