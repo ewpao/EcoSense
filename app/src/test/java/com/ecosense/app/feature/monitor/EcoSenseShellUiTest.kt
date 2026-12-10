@@ -333,6 +333,7 @@ class EcoSenseShellUiTest {
         assertThat(saved.mapY).isWithin(0.0001).of(29.382075)
         assertThat(repository.loadRecords(listOf("campus-existing-record")).single().session.pointId).isEqualTo(id)
         composeRule.onNodeWithText("LAeq 50.0 dB(A)").performScrollTo().assertIsDisplayed()
+        Unit
     }
 
     @Test
