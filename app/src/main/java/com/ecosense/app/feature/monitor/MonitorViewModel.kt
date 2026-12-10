@@ -31,6 +31,7 @@ import com.ecosense.app.core.model.MonitoringSession
 import com.ecosense.app.core.model.NOISE_ZONE_CODES
 import com.ecosense.app.core.model.PollutionType
 import com.ecosense.app.core.model.recordsAt
+import com.ecosense.app.core.physics.CampusCoordinate
 import com.ecosense.app.core.physics.NoiseControlModel
 import com.ecosense.app.core.sensors.SamplingConfig
 import com.ecosense.app.core.sensors.SensorCapability
@@ -620,7 +621,19 @@ class MonitorViewModel(
         }
     }
 
-    fun saveLocation(pointId: String?, name: String, noiseZone: String, lightZone: String? = null, onSaved: () -> Unit) {
+    fun saveLocation(pointId: String?, name: String, noiseZone: String, lightZone: String? = null, onSaved: () -> Unit) =
+        saveLocationInternal(pointId, name, noiseZone, lightZone, null, onSaved)
+
+    internal fun placeCampusLocation(pointId: String?, name: String, coordinate: CampusCoordinate, onSaved: () -> Unit) {
+        if (!coordinate.isInViewport()) return
+        val existing = _uiState.value.points.firstOrNull { it.id == pointId }
+        saveLocationInternal(pointId, name, existing?.noiseZoneCode.orEmpty(), existing?.lightZoneCode, coordinate, onSaved)
+    }
+
+    private fun saveLocationInternal(
+        pointId: String?, name: String, noiseZone: String, lightZone: String?,
+        coordinate: CampusCoordinate?, onSaved: () -> Unit
+    ) {
         val trimmedName = name.trim()
         val points = _uiState.value.points
         val existing = points.firstOrNull { it.id == pointId }
@@ -639,21 +652,25 @@ class MonitorViewModel(
         if (noiseZone.isNotEmpty() && noiseZone !in NOISE_ZONE_CODES) return
         if (lightZone != null && lightZone !in LIGHT_ZONE_LABELS) return
 
-        val point = existing?.copy(name = trimmedName, noiseZoneCode = noiseZone,
-            lightZoneCode = lightZone ?: existing.lightZoneCode) ?: MonitoringPoint(
+        val point = existing?.copy(
+            name = trimmedName, noiseZoneCode = noiseZone,
+            lightZoneCode = lightZone ?: existing.lightZoneCode,
+            mapX = coordinate?.longitude ?: existing.mapX,
+            mapY = coordinate?.latitude ?: existing.mapY
+        ) ?: MonitoringPoint(
             id = UUID.randomUUID().toString(),
             name = trimmedName,
             zoneCategory = "",
             noiseZoneCode = noiseZone,
             lightZoneCode = lightZone.orEmpty(),
             vibZoneCode = "",
-            mapX = 0.0,
-            mapY = 0.0,
+            mapX = coordinate?.longitude ?: 0.0,
+            mapY = coordinate?.latitude ?: 0.0,
             createdAt = clockMs()
         )
         manageLocations("保存地点失败，请重试") {
             withContext(ioDispatcher) { monitoringRepository.upsertPoint(point) }
-            if (existing == null && _uiState.value.activePoint == null) {
+            if (existing == null && (_uiState.value.activePoint == null || coordinate != null)) {
                 finishActiveMonitoring()
                 settingsDataStore.setActiveSiteId(point.id)
             }

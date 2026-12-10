@@ -66,6 +66,7 @@ internal fun EcoSenseShell(
     onShowToast: (String) -> Unit,
     onDismissToast: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCampusMap: (() -> Unit)? = null,
     isExternalModalOpen: Boolean = false,
     isExternalActionInFlight: Boolean = false,
     onOpenConversationManager: () -> Unit = {},
@@ -199,6 +200,12 @@ internal fun EcoSenseShell(
                 drawerOpen = false
             },
             onSaveLocation = onSaveLocation,
+            onOpenCampusMap = onOpenCampusMap?.let { open ->
+                {
+                    drawerOpen = false
+                    open()
+                }
+            },
             onDeleteLocation = onDeleteLocation,
             onToggleTheme = onToggleTheme,
             locationItems = locationItems,

@@ -305,6 +305,37 @@ class EcoSenseShellUiTest {
     }
 
     @Test
+    fun campusMapPlacesAnExistingSiteWithoutReplacingItsIdentity() = runBlocking {
+        val id = "campus-existing"
+        repository.upsertPoint(MonitoringPoint(
+            id = id, name = "校园已有测点", zoneCategory = "", noiseZoneCode = "2",
+            lightZoneCode = "", vibZoneCode = "", mapX = 0.0, mapY = 0.0, createdAt = 17L
+        ))
+        repository.saveSessionWithMeasurements(MonitoringSession(
+            id = "campus-existing-record", pollutionType = PollutionType.NOISE,
+            source = DataSource.SENSOR, pointId = id,
+            startTime = 1_797_001_234_567L, endTime = 1_797_001_264_567L, durationSec = 30,
+            unit = "dB(A)", minValue = 48.0, maxValue = 53.0, avgValue = 50.0, leqValue = 50.0
+        ), emptyList())
+        waitUntil { viewModel.uiState.value.points.any { it.id == id } }
+        composeRule.onNodeWithTag("btn_drawer").performClick()
+        composeRule.onNodeWithTag("drawer_campus_map").performClick()
+        val canvas = composeRule.onNodeWithTag("campus_map_canvas").assertIsDisplayed()
+        composeRule.onNodeWithText("请选择").performScrollTo().performClick()
+        composeRule.onNodeWithText("校园已有测点").performClick()
+        canvas.performScrollTo().performTouchInput { click(center) }
+        composeRule.onNodeWithTag("campus_save_pin").performScrollTo().performClick()
+        waitUntil { viewModel.uiState.value.points.any { it.id == id && it.mapX in 117.23..117.25 } }
+        val saved = requireNotNull(repository.getPointById(id))
+        assertThat(saved.name).isEqualTo("校园已有测点")
+        assertThat(saved.noiseZoneCode).isEqualTo("2")
+        assertThat(saved.createdAt).isEqualTo(17L)
+        assertThat(saved.mapY).isWithin(0.0001).of(29.382075)
+        assertThat(repository.loadRecords(listOf("campus-existing-record")).single().session.pointId).isEqualTo(id)
+        composeRule.onNodeWithText("LAeq 50.0 dB(A)").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun advisorUsesExplicitAttachmentPreviewAndLocalEvaluation() = runBlocking {
         val site = "private-point-id"
         val stamp = 1_797_001_234_567L

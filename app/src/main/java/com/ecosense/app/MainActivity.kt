@@ -82,6 +82,7 @@ import com.ecosense.app.feature.monitor.TeachingSimulation
 import com.ecosense.app.feature.monitor.exportDocumentIntent
 import com.ecosense.app.feature.monitor.fileShareIntent
 import com.ecosense.app.ui.shell.EcoSenseShell
+import com.ecosense.app.feature.campus.CampusMapDialog
 import com.ecosense.app.ui.shell.ManagedLocationItem
 import com.ecosense.app.ui.shell.EcoSenseTab
 import com.ecosense.app.ui.shell.FEEDBACK_EMAIL
@@ -179,6 +180,7 @@ internal fun EcoSenseRoute(
     val aiPreview = aiState.preview.takeIf { uiState.activeTab == EcoSenseTab.ADVISOR }
     val context = LocalContext.current
     var systemSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var campusMapOpen by rememberSaveable { mutableStateOf(false) }
     var aiConnectionOpen by rememberSaveable { mutableStateOf(false) }
     var manualUpdateOpen by rememberSaveable { mutableStateOf(false) }
     val updateState = updater?.state?.collectAsStateWithLifecycle()?.value ?: UpdateState.Idle
@@ -361,6 +363,7 @@ internal fun EcoSenseRoute(
         },
         isManagingLocations = uiState.isManagingLocations,
         onSaveLocation = viewModel::saveLocation,
+        onOpenCampusMap = { campusMapOpen = true },
         onDeleteLocation = viewModel::deleteLocation,
         onAddRecord = { pointId, experimental ->
             if (experimental) {
@@ -425,7 +428,7 @@ internal fun EcoSenseRoute(
         onToggleTheme = viewModel::toggleTheme,
         onShowToast = viewModel::showToast,
         onDismissToast = viewModel::dismissToast,
-        isExternalModalOpen = anotherModal || showUpdate,
+        isExternalModalOpen = anotherModal || showUpdate || campusMapOpen,
         isExternalActionInFlight = uiState.isSubmittingManual || uiState.isSavingCalibration,
         modalSheetsContent = {
             comparePicker?.let { RecordComparisonPicker(it) { comparePicker = null } }
@@ -441,6 +444,39 @@ internal fun EcoSenseRoute(
                     governanceOpen = false
                     viewModel.selectTab(EcoSenseTab.ADVISOR)
                 }, onDismiss = { governanceOpen = false })
+            if (campusMapOpen) {
+                CampusMapDialog(
+                    points = uiState.points,
+                    records = records,
+                    activePointId = uiState.activePoint?.id,
+                    busy = uiState.isManagingLocations,
+                    onDismiss = { campusMapOpen = false },
+                    onSelect = { point ->
+                        newSimulationTarget = null
+                        viewModel.selectPoint(point.id)
+                        viewModel.selectFactor(PollutionType.NOISE)
+                        viewModel.selectTab(EcoSenseTab.MONITOR)
+                        campusMapOpen = false
+                    },
+                    onRecord = { record ->
+                        newSimulationTarget = null
+                        preferExperimentAnalysis = false
+                        viewModel.selectRecord(record)
+                        campusMapOpen = false
+                    },
+                    onPlacement = { pointId, name, coordinate, saved ->
+                        viewModel.placeCampusLocation(pointId, name, coordinate) {
+                            saved()
+                            if (pointId == null) {
+                                newSimulationTarget = null
+                                viewModel.selectFactor(PollutionType.NOISE)
+                                viewModel.selectTab(EcoSenseTab.MONITOR)
+                                campusMapOpen = false
+                            }
+                        }
+                    }
+                )
+            }
             if (batchDeleteOpen) {
                 BatchDeleteRecordsDialog(
                     sessions = locationItems.filter { it.experiment == deleteExperimentMode },

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -102,7 +103,8 @@ internal fun EcoSenseDrawer(
     onDeleteRecord: (ManagedLocationItem) -> Unit,
     onOpenBatchDelete: () -> Unit,
     onOpenSettings: () -> Unit,
-    onAppreciation: () -> Unit
+    onAppreciation: () -> Unit,
+    onOpenCampusMap: (() -> Unit)? = null
 ) {
     if (!isOpen) return
     BackHandler(onBack = onDismiss)
@@ -157,6 +159,10 @@ internal fun EcoSenseDrawer(
                     Text(
                         "地点", Modifier.weight(1f), color = colors.text,
                         style = EcoSenseTypography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                    if (onOpenCampusMap != null) DrawerRoundButton(
+                        Icons.Outlined.Map, "校园地图", "drawer_campus_map",
+                        onClick = onOpenCampusMap, enabled = !isManagingLocations
                     )
                     DrawerRoundButton(
                         Icons.Outlined.Add, "添加地点", "drawer_add_location",
